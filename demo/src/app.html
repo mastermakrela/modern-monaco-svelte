@@ -23,6 +23,15 @@
 			title="llms.txt (LLM-friendly docs)"
 			href="%sveltekit.assets%/llms.txt"
 		/>
+		<!-- TypeScript 7 has no browser API, but modern-monaco asks its CDN for the newest one:
+		     https://github.com/esm-dev/modern-monaco/issues/73 -->
+		<script type="importmap">
+			{
+				"imports": {
+					"modern-monaco/lsp": "https://esm.sh/modern-monaco@0.5.0/lsp?deps=typescript@6.0.3"
+				}
+			}
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

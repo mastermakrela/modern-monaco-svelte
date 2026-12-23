@@ -50,7 +50,7 @@ export function createUser(id: string, name: string, email: string): UserRecord 
 	return { id, name, email };
 }
 `,
-					'src/format.ts': `import type { UserRecord } from './user.js';
+					'src/format.ts': `import type { UserRecord } from './user.ts';
 
 export interface FormatOptions {
 	uppercase?: boolean;
@@ -71,8 +71,8 @@ export function formatUser(
 	return \`\${pad}\${name}\${email} (\${locale})\`;
 }
 `,
-					'src/main.ts': `import { createUser } from './user.js';
-import { formatUser } from './format.js';
+					'src/main.ts': `import { createUser } from './user.ts';
+import { formatUser } from './format.ts';
 
 // Try it:
 // 1. Delete the closing ")" on the createUser(...) call below and retype
