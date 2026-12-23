@@ -1,4 +1,5 @@
 import { userEvent } from 'vitest/browser';
+import { Workspace } from 'modern-monaco';
 import { describe, expect, it, vi } from 'vitest';
 import { renderHost, waitForEditor } from './fixtures/markdown-host.js';
 
@@ -72,6 +73,44 @@ describe('MarkdownEditor', () => {
 		expect(editor.getModel()!.getValueInRange(selection)).toBe('url');
 	});
 
+	it('selects the url placeholder after linking a multi-line selection', async () => {
+		const { host } = await renderHost({ initial: 'one\ntwo' });
+		const editor = await waitForEditor(host);
+
+		editor.setSelection({ startLineNumber: 1, startColumn: 1, endLineNumber: 2, endColumn: 4 });
+		await editor.getAction('markdown-link')!.run();
+
+		expect(editor.getValue()).toBe('[one\ntwo](url)');
+		expect(editor.getModel()!.getValueInRange(editor.getSelection()!)).toBe('url');
+	});
+
+	it('adds and removes italic without touching bold markers', async () => {
+		const { host } = await renderHost({ initial: '**bold**' });
+		const editor = await waitForEditor(host);
+
+		// just the word, with the bold markers around the selection
+		editor.setSelection({ startLineNumber: 1, startColumn: 3, endLineNumber: 1, endColumn: 7 });
+		await editor.getAction('markdown-italic')!.run();
+		expect(editor.getValue()).toBe('***bold***');
+		await editor.getAction('markdown-italic')!.run();
+		expect(editor.getValue()).toBe('**bold**');
+
+		// the whole text, with the bold markers inside the selection
+		editor.setSelection({ startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 9 });
+		await editor.getAction('markdown-italic')!.run();
+		expect(editor.getValue()).toBe('***bold***');
+	});
+
+	it('wraps a selected marker character instead of deleting it', async () => {
+		const { host } = await renderHost({ initial: 'a * b' });
+		const editor = await waitForEditor(host);
+
+		editor.setSelection({ startLineNumber: 1, startColumn: 3, endLineNumber: 1, endColumn: 4 });
+		await editor.getAction('markdown-italic')!.run();
+
+		expect(editor.getValue()).toBe('a *** b');
+	});
+
 	it('continues lists on Enter', async () => {
 		const { host } = await renderHost({ initial: '- item' });
 		const editor = await waitForEditor(host);
@@ -84,6 +123,28 @@ describe('MarkdownEditor', () => {
 			expect(editor.getValue()).toBe('- item\n- ');
 		});
 		expect(editor.getPosition()).toMatchObject({ lineNumber: 2, column: 3 });
+	});
+
+	it('leaves Enter with a modifier to monaco', async () => {
+		const { host } = await renderHost({ initial: '- item' });
+		const editor = await waitForEditor(host);
+
+		editor.setPosition({ lineNumber: 1, column: 7 });
+		editor.focus();
+		await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+
+		await vi.waitFor(() => expect(editor.getValue()).toBe('- item\n'));
+	});
+
+	it('replaces a selection that ends a list item on Enter', async () => {
+		const { host } = await renderHost({ initial: '- item' });
+		const editor = await waitForEditor(host);
+
+		editor.setSelection({ startLineNumber: 1, startColumn: 3, endLineNumber: 1, endColumn: 7 });
+		editor.focus();
+		await userEvent.keyboard('{Enter}');
+
+		await vi.waitFor(() => expect(editor.getValue()).toBe('- \n'));
 	});
 
 	it('removes empty list items on Enter', async () => {
@@ -107,6 +168,19 @@ describe('MarkdownEditor', () => {
 			expect(document.querySelector('.markdown-strong')).not.toBeNull();
 			expect(document.querySelector('.markdown-emphasis')).not.toBeNull();
 		});
+	});
+
+	it('decorates a workspace file as soon as it opens', async () => {
+		const workspace = new Workspace({
+			name: `test-markdown-${crypto.randomUUID()}`,
+			initialFiles: { 'a.md': '**bold**' },
+			entryFile: 'a.md'
+		});
+		const { host } = await renderHost({ workspace });
+		const editor = await waitForEditor(host);
+		await vi.waitFor(() => expect(editor.getValue()).toBe('**bold**'));
+
+		await vi.waitFor(() => expect(document.querySelector('.markdown-strong')).not.toBeNull());
 	});
 
 	it('skips decorations when inlineDecorations is false', async () => {

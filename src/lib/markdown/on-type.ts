@@ -8,12 +8,16 @@ import { matchListContinuation } from './patterns.js';
 export function setupMarkdownOnType(editor: MonacoCodeEditor, monaco: Monaco): IDisposable {
 	return editor.onKeyDown((e) => {
 		if (e.keyCode !== monaco.KeyCode.Enter) return;
+		// e.g. Cmd/Ctrl+Enter inserts a line below in monaco
+		if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
 
 		const model = editor.getModel();
 		if (!model) return;
 
-		const position = editor.getPosition();
-		if (!position) return;
+		// native Enter replaces a selection and serves every cursor
+		const selections = editor.getSelections();
+		if (selections?.length !== 1 || !selections[0].isEmpty()) return;
+		const position = selections[0].getPosition();
 
 		const lineContent = model.getLineContent(position.lineNumber);
 		// Keep native Enter behavior when the caret is in the middle of a list item.

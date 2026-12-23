@@ -31,11 +31,15 @@ export function createMarkdownDecorations(editor: MonacoCodeEditor, monaco: Mona
 	}
 
 	update();
-	const subscription = editor.onDidChangeModelContent(update);
+	const subscriptions = [
+		editor.onDidChangeModelContent(update),
+		// a workspace file opens (or switches) by swapping the model
+		editor.onDidChangeModel(update)
+	];
 
 	return {
 		dispose() {
-			subscription.dispose();
+			subscriptions.forEach((subscription) => subscription.dispose());
 			collection.clear();
 		}
 	};

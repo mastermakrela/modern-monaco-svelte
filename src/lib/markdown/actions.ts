@@ -1,14 +1,18 @@
 import type { IDisposable, Monaco, MonacoCodeEditor } from '../types.js';
 
-/** Selects `length` characters from `start`, across lines when the text spans them. */
+/**
+ * Selects `length` characters beginning `skip` characters after `start`,
+ * across lines when the text spans them.
+ */
 function selectText(
 	editor: MonacoCodeEditor,
 	start: { lineNumber: number; column: number },
-	length: number
+	length: number,
+	skip = 0
 ): void {
 	const model = editor.getModel();
 	if (!model) return;
-	const offset = model.getOffsetAt(start);
+	const offset = model.getOffsetAt(start) + skip;
 	const from = model.getPositionAt(offset);
 	const to = model.getPositionAt(offset + length);
 	editor.setSelection({
@@ -17,6 +21,14 @@ function selectText(
 		endLineNumber: to.lineNumber,
 		endColumn: to.column
 	});
+}
+
+/**
+ * Whether the asterisks on both sides include an italic pair: those of
+ * `**bold**` don't, those of `***both***` do.
+ */
+function hasItalicMarkers(open: RegExpMatchArray | null, close: RegExpMatchArray | null): boolean {
+	return Math.min(open?.[0].length ?? 0, close?.[0].length ?? 0) % 2 === 1;
 }
 
 /**
@@ -33,10 +45,17 @@ export function wrapSelection(editor: MonacoCodeEditor, before: string, after: s
 
 	const selectedText = model.getValueInRange(selection);
 
+	const italic = before === '*';
+
 	editor.pushUndoStop();
 
 	if (selectedText.length > 0) {
-		if (selectedText.startsWith(before) && selectedText.endsWith(after)) {
+		if (
+			selectedText.length >= before.length + after.length &&
+			selectedText.startsWith(before) &&
+			selectedText.endsWith(after) &&
+			(!italic || hasItalicMarkers(selectedText.match(/^\*+/), selectedText.match(/\*+$/)))
+		) {
 			// Unwrap: remove markers from inside the selection
 			const unwrapped = selectedText.slice(before.length, selectedText.length - after.length);
 			editor.executeEdits('markdown-helper', [
@@ -61,10 +80,14 @@ export function wrapSelection(editor: MonacoCodeEditor, before: string, after: s
 				endColumn: endPos.column + after.length
 			};
 
-			const textBefore = model.getValueInRange(beforeRange);
-			const textAfter = model.getValueInRange(afterRange);
+			const textBefore = model.getLineContent(startPos.lineNumber).slice(0, startPos.column - 1);
+			const textAfter = model.getLineContent(endPos.lineNumber).slice(endPos.column - 1);
 
-			if (textBefore === before && textAfter === after) {
+			if (
+				textBefore.endsWith(before) &&
+				textAfter.startsWith(after) &&
+				(!italic || hasItalicMarkers(textBefore.match(/\*+$/), textAfter.match(/^\*+/)))
+			) {
 				// Unwrap by removing the surrounding markers
 				editor.executeEdits('markdown-helper', [
 					{
@@ -216,18 +239,11 @@ export function registerMarkdownActions(editor: MonacoCodeEditor, monaco: Monaco
 				if (selectedText.length > 0) {
 					// Wrap selected text as the link text, select "url" for easy replacement
 					ed.pushUndoStop();
-					const startPos = selection.getStartPosition();
 					ed.executeEdits('markdown-helper', [
 						{ range: selection, text: `[${selectedText}](url)`, forceMoveMarkers: true }
 					]);
 					// skip `[` + text + `](` to land on "url"
-					const urlStart = startPos.column + selectedText.length + 3;
-					ed.setSelection({
-						startLineNumber: startPos.lineNumber,
-						startColumn: urlStart,
-						endLineNumber: startPos.lineNumber,
-						endColumn: urlStart + 3
-					});
+					selectText(ed, selection.getStartPosition(), 3, selectedText.length + 3);
 					ed.pushUndoStop();
 				} else {
 					wrapSelection(ed, '[', '](url)');

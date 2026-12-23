@@ -46,6 +46,15 @@ describe('computeInlineDecorations', () => {
 		expect(computeInlineDecorations('snake_case_name', 1)).toEqual([]);
 	});
 
+	it('ignores markers next to a space, such as list bullets', () => {
+		expect(computeInlineDecorations('* one * two', 1)).toEqual([]);
+		expect(computeInlineDecorations('2 ** 3 ** 4', 1)).toEqual([]);
+		expect(computeInlineDecorations('* *it*', 1)).toEqual([
+			{ lineNumber: 1, startColumn: 4, endColumn: 6, className: EMPHASIS_CLASS }
+		]);
+		expect(computeInlineDecorations('*a*', 1)).toHaveLength(1);
+	});
+
 	it('handles multiple decorations on one line', () => {
 		const decorations = computeInlineDecorations('**bold** and *it*', 1);
 		expect(decorations).toHaveLength(2);

@@ -1,15 +1,20 @@
 <script lang="ts">
+	import type { Workspace } from 'modern-monaco';
 	import MarkdownEditor from '../../../lib/MarkdownEditor.svelte';
 	import type { EditorOptions, MonacoCodeEditor } from '../../../lib/types.js';
 
 	let {
 		initial = '',
 		options = {},
-		inlineDecorations = true
+		inlineDecorations = true,
+		workspace = undefined,
+		file = undefined
 	}: {
 		initial?: string;
 		options?: EditorOptions;
 		inlineDecorations?: boolean;
+		workspace?: Workspace;
+		file?: string;
 	} = $props();
 
 	// intentional one-time snapshot of the initial prop
@@ -28,7 +33,15 @@
 	}
 </script>
 
-<MarkdownEditor bind:value bind:editor {options} {inlineDecorations} class="host-editor" />
+<MarkdownEditor
+	bind:value
+	bind:editor
+	{options}
+	{inlineDecorations}
+	{workspace}
+	{file}
+	class="host-editor"
+/>
 
 <style>
 	:global(.host-editor) {

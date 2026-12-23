@@ -22,7 +22,8 @@ export const EMPHASIS_CLASS = 'markdown-emphasis';
 export function computeInlineDecorations(line: string, lineNumber: number): InlineDecorationSpec[] {
 	const decorations: InlineDecorationSpec[] = [];
 
-	for (const match of line.matchAll(/\*\*([^*\n]+?)\*\*/g)) {
+	// as in CommonMark, a marker next to a space on its inner side is literal text
+	for (const match of line.matchAll(/\*\*(?!\s)([^*\n]*?[^*\s])\*\*/g)) {
 		const startColumn = (match.index ?? 0) + 3;
 		decorations.push({
 			lineNumber,
@@ -32,7 +33,7 @@ export function computeInlineDecorations(line: string, lineNumber: number): Inli
 		});
 	}
 
-	for (const match of line.matchAll(/(^|[^\w*])\*([^*\n]+?)\*(?!\*)/g)) {
+	for (const match of line.matchAll(/(^|[^\w*])\*(?!\s)([^*\n]*?[^*\s])\*(?!\*)/g)) {
 		const prefixLength = match[1]?.length ?? 0;
 		const startColumn = (match.index ?? 0) + prefixLength + 2;
 		decorations.push({
@@ -43,7 +44,7 @@ export function computeInlineDecorations(line: string, lineNumber: number): Inli
 		});
 	}
 
-	for (const match of line.matchAll(/(^|[^\w])_([^_\n]+?)_(?!_)/g)) {
+	for (const match of line.matchAll(/(^|[^\w])_(?!\s)([^_\n]*?[^_\s])_(?!_)/g)) {
 		const prefixLength = match[1]?.length ?? 0;
 		const startColumn = (match.index ?? 0) + prefixLength + 2;
 		decorations.push({
