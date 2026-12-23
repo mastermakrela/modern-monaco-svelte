@@ -1,4 +1,5 @@
 import type { Workspace } from 'modern-monaco';
+import { NotFoundError } from 'modern-monaco/workspace';
 import { describe, expect, it } from 'vitest';
 import { listWorkspaceFiles, WorkspaceState, workspacePath } from '../../lib/workspace.svelte.js';
 
@@ -10,6 +11,11 @@ describe('workspacePath', () => {
 
 	it('decodes percent-encoded characters', () => {
 		expect(workspacePath('file:///my%20notes.md')).toBe('my notes.md');
+	});
+
+	it('keeps names that decoding would break or point elsewhere', () => {
+		expect(workspacePath('file:///100%.md')).toBe('100%.md');
+		expect(workspacePath('file:///a%23b.md')).toBe('a%23b.md');
 	});
 
 	it('strips a leading slash from plain paths', () => {
@@ -63,6 +69,19 @@ describe('listWorkspaceFiles', () => {
 			]
 		});
 		expect(await listWorkspaceFiles(fs)).toEqual(['file.txt']);
+	});
+
+	it('skips a directory that disappears while the scan is running', async () => {
+		const fs = {
+			readDirectory: async (dir: string): Promise<[string, number][]> => {
+				if (dir !== '/') throw new NotFoundError(dir);
+				return [
+					['gone', DIR],
+					['a.md', FILE]
+				];
+			}
+		};
+		expect(await listWorkspaceFiles(fs)).toEqual(['a.md']);
 	});
 
 	it('returns an empty list for an empty workspace', async () => {

@@ -10,7 +10,7 @@ export {
 	resolveTheme,
 	systemPrefersDark
 } from './theme.svelte.js';
-export { listWorkspaceFiles, WorkspaceState } from './workspace.svelte.js';
+export { listWorkspaceFiles, workspacePath, WorkspaceState } from './workspace.svelte.js';
 export { lazyOptionsScript, serializeLazyOptions } from './lazy-options.js';
 export type { LazyInput, LazyRenderOptions } from './lazy-options.js';
 

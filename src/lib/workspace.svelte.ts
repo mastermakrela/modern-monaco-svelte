@@ -13,10 +13,46 @@ interface ListableFileSystem {
  */
 export function workspacePath(uriOrPath: string): string {
 	if (uriOrPath.startsWith('file://')) {
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- throwaway parser, not reactive state
-		return decodeURIComponent(new URL(uriOrPath).pathname).replace(/^\//, '');
+		return decodePathname(encodePathname(uriOrPath)).replace(/^\//, '');
 	}
 	return uriOrPath.replace(/^\//, '');
+}
+
+/** The form modern-monaco stores: percent-encoded, with a leading slash. */
+function encodePathname(uriOrPath: string): string {
+	return new URL(uriOrPath, 'file:///').pathname;
+}
+
+/**
+ * Decodes a pathname for display. Names that would no longer point at the same
+ * file once decoded (`100%.md`, `a%23b.md`) stay as stored.
+ */
+function decodePathname(pathname: string): string {
+	try {
+		const decoded = decodeURIComponent(pathname);
+		return encodePathname(decoded) === encodePathname(pathname) ? decoded : pathname;
+	} catch {
+		return pathname;
+	}
+}
+
+/** Whether `path` is `parent` or lies somewhere below it. */
+function isWithin(path: string, parent: string): boolean {
+	return path === parent || path.startsWith(`${parent}/`);
+}
+
+/**
+ * Deletes `path` and everything below it, entry by entry: modern-monaco's own
+ * recursive delete matches by string prefix, so deleting `src` would take
+ * `src.config.ts` and `src-old/` along.
+ */
+async function deleteTree(fs: Workspace['fs'], path: string): Promise<void> {
+	if ((await fs.stat(path)).type === 2) {
+		for (const [name] of await fs.readDirectory(path)) {
+			await deleteTree(fs, `${path}/${name}`);
+		}
+	}
+	await fs.delete(path);
 }
 
 /** Whether `path` currently exists in `fs` (`false` rather than throwing when it's absent). */
@@ -43,9 +79,14 @@ export async function listWorkspaceFiles(
 	for (const [filename, type] of entries) {
 		const path = dir === '/' ? filename : `${dir}/${filename}`;
 		if (type === 2) {
-			files.push(...(await listWorkspaceFiles(fs, path)));
+			try {
+				files.push(...(await listWorkspaceFiles(fs, path)));
+			} catch (err) {
+				// the directory was removed or renamed while the scan was running
+				if (!(err instanceof NotFoundError)) throw err;
+			}
 		} else if (type === 1) {
-			files.push(path);
+			files.push(decodePathname(`/${path}`).slice(1));
 		}
 	}
 	return files.sort();
@@ -119,10 +160,11 @@ export class WorkspaceState implements IDisposable {
 
 	/** Opens a file by pushing it onto the workspace history. */
 	open(path: string): void {
-		if (workspacePath(this.#workspace.history.state.current ?? '') !== path) {
-			this.#workspace.history.push(path);
+		const target = workspacePath(path);
+		if (workspacePath(this.#workspace.history.state.current ?? '') !== target) {
+			this.#workspace.history.push(target);
 		}
-		this.current = path;
+		this.current = target;
 	}
 
 	/**
@@ -149,8 +191,8 @@ export class WorkspaceState implements IDisposable {
 	}
 
 	/**
-	 * Renames/moves a file, fixing up `current` and `workspace.history` in
-	 * place when the renamed file is the one currently open.
+	 * Renames/moves a file or directory, fixing up `current` and
+	 * `workspace.history` in place when the open file moved with it.
 	 */
 	async rename(
 		oldPath: string,
@@ -159,33 +201,39 @@ export class WorkspaceState implements IDisposable {
 	): Promise<void> {
 		const from = workspacePath(oldPath);
 		const to = workspacePath(newPath);
-		await this.#workspace.fs.rename(from, to, { overwrite: options.overwrite ?? false });
+		const fs = this.#workspace.fs;
+		if (options.overwrite) {
+			await fs.stat(from); // a missing source must not cost the target
+			// clearing the target would delete the source with it
+			if (from === to) return;
+			if (isWithin(from, to)) throw new Error(`Cannot replace ${to} with its own ${from}`);
+			if (await pathExists(fs, to)) await deleteTree(fs, to);
+		}
+		await fs.rename(from, to, { overwrite: false });
 
-		if (from === this.current) {
-			this.current = to;
-			this.#workspace.history.replace(to);
+		if (this.current !== undefined && isWithin(this.current, from)) {
+			this.current = to + this.current.slice(from.length);
+			this.#workspace.history.replace(this.current);
 		}
 	}
 
 	/**
-	 * Deletes a file (or, with `recursive`, a directory). If it was the open
-	 * file, `current` moves to wherever `workspace.history.back()` lands (if
+	 * Deletes a file (or, with `recursive`, a directory). If the open file went
+	 * with it, `current` moves to wherever `workspace.history.back()` lands (if
 	 * that file still exists) or otherwise the first remaining file.
 	 */
 	async remove(path: string, options: { recursive?: boolean } = {}): Promise<void> {
 		const target = workspacePath(path);
-		await this.#workspace.fs.delete(target, { recursive: options.recursive ?? false });
-		if (target !== this.current) return;
+		const fs = this.#workspace.fs;
+		await (options.recursive ? deleteTree(fs, target) : fs.delete(target, { recursive: false }));
+		if (this.current === undefined || !isWithin(this.current, target)) return;
 
 		const history = this.#workspace.history;
 		history.back();
 		await this.refresh();
 
 		const backTarget = workspacePath(history.state.current ?? '');
-		this.current =
-			backTarget && backTarget !== target && this.files.includes(backTarget)
-				? backTarget
-				: this.files[0];
+		this.current = backTarget && this.files.includes(backTarget) ? backTarget : this.files[0];
 	}
 
 	dispose(): void {
