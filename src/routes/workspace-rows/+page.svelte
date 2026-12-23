@@ -178,8 +178,7 @@
 					jsonFocused = false;
 					jsonText = JSON.stringify(rows, null, 2);
 				}}
-				spellcheck="false"
-			></textarea>
+				spellcheck="false"></textarea>
 			{#if jsonError}
 				<p class="error">{jsonError}</p>
 			{/if}
