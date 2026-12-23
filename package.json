@@ -52,7 +52,7 @@
 	},
 	"peerDependencies": {
 		"modern-monaco": ">=0.3.8",
-		"svelte": "^5.0.0"
+		"svelte": "^5.7.0"
 	},
 	"devDependencies": {
 		"@eslint/compat": "^2.1.1",

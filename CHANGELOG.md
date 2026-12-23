@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `workspacePath()` is exported, as the 0.2.0 notes already announced.
 
+### Changed
+
+- The `svelte` peer range is now `^5.7.0` instead of `^5.0.0`: the library uses `MediaQuery` from `svelte/reactivity`, which Svelte added in 5.7.0, so it never ran on older versions.
+
 ### Fixed
 
 **Workspaces**
