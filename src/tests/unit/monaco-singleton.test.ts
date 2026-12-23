@@ -11,6 +11,11 @@ vi.mock('modern-monaco', () => ({ init: initMock, lazy: lazyMock }));
 // (see monaco.ts) — reuse the same mocks to exercise that in tests.
 vi.mock('modern-monaco/core', () => ({ init: initMock, lazy: lazyMock }));
 
+/** The part of a workspace the wrapper touches while attaching it. */
+function fakeWorkspace() {
+	return { setupMonaco: vi.fn(), fs: { watch: vi.fn() } };
+}
+
 /** Fresh copy of the module so singleton state resets between tests. */
 async function loadModule() {
 	vi.resetModules();
@@ -120,10 +125,41 @@ describe('preloadMonaco', () => {
 		const { preloadMonaco } = await loadModule();
 		await preloadMonaco();
 
-		const workspace = { setupMonaco: vi.fn() };
+		const workspace = fakeWorkspace();
 		await preloadMonaco({ workspace } as never);
 
 		expect(warn).not.toHaveBeenCalled();
+	});
+});
+
+describe('late init options', () => {
+	beforeEach(() => vi.stubGlobal('window', {}));
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	it('stays silent when the same custom theme and grammar objects are passed again', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { preloadMonaco } = await loadModule();
+		const options = {
+			themes: [{ name: 'custom', colors: {} }],
+			langs: [{ name: 'custom', scopeName: 'source.custom', patterns: [], repository: {} }]
+		};
+		await preloadMonaco(options);
+		await preloadMonaco(options);
+
+		expect(warn).not.toHaveBeenCalled();
+	});
+
+	it('warns about a late highlighter', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { preloadMonaco } = await loadModule();
+		await preloadMonaco();
+		await preloadMonaco({ highlighter: {} } as never);
+
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining('already initialized'));
 	});
 });
 
@@ -141,7 +177,7 @@ describe('attachWorkspace', () => {
 	it('wires a late workspace exactly once', async () => {
 		const { attachWorkspace, preloadMonaco } = await loadModule();
 		const monaco = await preloadMonaco();
-		const workspace = { setupMonaco: vi.fn() };
+		const workspace = fakeWorkspace();
 
 		attachWorkspace(workspace as never, monaco);
 		attachWorkspace(workspace as never, monaco);
@@ -152,12 +188,24 @@ describe('attachWorkspace', () => {
 
 	it('does not re-attach a workspace that went through init', async () => {
 		const { attachWorkspace, preloadMonaco } = await loadModule();
-		const workspace = { setupMonaco: vi.fn() };
+		const workspace = fakeWorkspace();
 		const monaco = await preloadMonaco({ workspace } as never);
 
 		attachWorkspace(workspace as never, monaco);
 
 		expect(workspace.setupMonaco).not.toHaveBeenCalled();
+	});
+
+	it('attaches a workspace whose init failed', async () => {
+		const { attachWorkspace, preloadMonaco } = await loadModule();
+		const workspace = fakeWorkspace();
+		initMock.mockRejectedValueOnce(new Error('offline'));
+		await expect(preloadMonaco({ workspace } as never)).rejects.toThrow('offline');
+
+		const monaco = await preloadMonaco();
+		attachWorkspace(workspace as never, monaco);
+
+		expect(workspace.setupMonaco).toHaveBeenCalledTimes(1);
 	});
 
 	it('reports when the upstream attachment hook is missing', async () => {
@@ -220,7 +268,7 @@ describe('ensureLazyEditor', () => {
 		const { ensureLazyEditor } = await loadModule();
 		await ensureLazyEditor();
 
-		await ensureLazyEditor({ workspace: { setupMonaco: vi.fn() } } as never);
+		await ensureLazyEditor({ workspace: fakeWorkspace() } as never);
 
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining('already initialized'));
 	});
@@ -302,6 +350,14 @@ describe('mergeInitOptions', () => {
 		const custom = { name: 'custom', colors: {} };
 		const merged = mergeInitOptions([{ themes: [custom] }, { themes: [custom] }]);
 		expect(merged.themes).toHaveLength(2);
+	});
+
+	it('passes through every other modern-monaco option', async () => {
+		const { mergeInitOptions } = await loadModule();
+		const highlighter = {};
+		expect(
+			mergeInitOptions([{ highlighter, engine: 'oniguruma' }, { cdn: undefined }] as never)
+		).toEqual({ highlighter, engine: 'oniguruma' });
 	});
 
 	it('uses the last defined value for scalar options', async () => {

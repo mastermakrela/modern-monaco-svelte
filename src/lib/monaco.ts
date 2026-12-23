@@ -14,8 +14,8 @@ export function mergeInitOptions(list: InitOptions[]): InitOptions {
 	const seenThemes = new Set<string>();
 	const seenLangs = new Set<string>();
 
-	for (const options of list) {
-		for (const theme of options.themes ?? []) {
+	for (const { themes: nextThemes, langs: nextLangs, ...rest } of list) {
+		for (const theme of nextThemes ?? []) {
 			const key = stringKey(theme);
 			if (key !== null) {
 				if (seenThemes.has(key)) continue;
@@ -23,7 +23,7 @@ export function mergeInitOptions(list: InitOptions[]): InitOptions {
 			}
 			themes.push(theme);
 		}
-		for (const lang of options.langs ?? []) {
+		for (const lang of nextLangs ?? []) {
 			const key = stringKey(lang);
 			if (key !== null) {
 				if (seenLangs.has(key)) continue;
@@ -31,10 +31,7 @@ export function mergeInitOptions(list: InitOptions[]): InitOptions {
 			}
 			langs.push(lang);
 		}
-		if (options.defaultTheme !== undefined) merged.defaultTheme = options.defaultTheme;
-		if (options.cdn !== undefined) merged.cdn = options.cdn;
-		if (options.workspace !== undefined) merged.workspace = options.workspace;
-		if (options.lsp !== undefined) merged.lsp = options.lsp;
+		Object.assign(merged, definedEntries(rest));
 	}
 
 	if (themes.length > 0) merged.themes = themes;
@@ -46,9 +43,18 @@ function stringKey(input: unknown): string | null {
 	return typeof input === 'string' || input instanceof URL ? input.toString() : null;
 }
 
+function definedEntries(options: InitOptions): InitOptions {
+	return Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined));
+}
+
+/** What tells two theme/lang inputs apart: the name or URL, or the object itself. */
+function inputKey(input: unknown): unknown {
+	return stringKey(input) ?? input;
+}
+
 interface AppliedState {
-	themes: Set<string>;
-	langs: Set<string>;
+	themes: Set<unknown>;
+	langs: Set<unknown>;
 	options: InitOptions;
 }
 
@@ -172,9 +178,9 @@ const CORE_VARIANT: MonacoModuleVariant = {
  * variants, they're the same singleton reached two ways. So this singleton is
  * shared across both: whichever variant calls it first is the only one that
  * actually loads its module and runs `init()`/`lazy()`; a later call asking
- * for the other variant reuses that result and warns instead of loading a
- * second time, which would otherwise re-run `init()`/`lazy()` on an
- * already-running editor and corrupt its state.
+ * for the other variant throws instead of loading a second time, which would
+ * otherwise re-run `init()`/`lazy()` on an already-running editor and corrupt
+ * its state.
  */
 function createInitSingleton<T>(
 	run: (mod: typeof import('modern-monaco'), merged: InitOptions) => T | Promise<T>,
@@ -191,28 +197,14 @@ function createInitSingleton<T>(
 	/** Whether `options` asks for anything beyond what init already registered. */
 	function hasLateAdditions(options: InitOptions): boolean {
 		if (!applied) return true;
-		for (const theme of options.themes ?? []) {
-			const key = stringKey(theme);
-			if (key === null || !applied.themes.has(key)) return true;
-		}
-		for (const lang of options.langs ?? []) {
-			const key = stringKey(lang);
-			if (key === null || !applied.langs.has(key)) return true;
-		}
-		if (options.defaultTheme !== undefined) {
-			const key = stringKey(options.defaultTheme);
-			if (key === null || !applied.themes.has(key)) return true;
-		}
-		if (options.cdn !== undefined && options.cdn !== applied.options.cdn) return true;
-		if (
-			!handlesLateWorkspace &&
-			options.workspace !== undefined &&
-			options.workspace !== applied.options.workspace
-		) {
-			return true;
-		}
-		if (options.lsp !== undefined && options.lsp !== applied.options.lsp) return true;
-		return false;
+		const { themes, langs } = applied;
+		const { themes: lateThemes, langs: lateLangs, defaultTheme, workspace, ...rest } = options;
+		if (lateThemes?.some((theme) => !themes.has(inputKey(theme)))) return true;
+		if (lateLangs?.some((lang) => !langs.has(inputKey(lang)))) return true;
+		if (defaultTheme !== undefined && !themes.has(inputKey(defaultTheme))) return true;
+		const others: InitOptions = handlesLateWorkspace ? rest : { ...rest, workspace };
+		const initial: Record<string, unknown> = { ...applied.options };
+		return Object.entries(definedEntries(others)).some(([key, value]) => value !== initial[key]);
 	}
 
 	return (variant: MonacoModuleVariant, options?: InitOptions): Promise<T> => {
@@ -251,18 +243,20 @@ function createInitSingleton<T>(
 				const merged = mergeInitOptions(baseOptions ? [...pending, baseOptions] : pending);
 				pending = [];
 
-				const themeKeys = (merged.themes ?? []).map(stringKey).filter((key) => key !== null);
-				const defaultThemeKey = stringKey(merged.defaultTheme);
-				if (defaultThemeKey !== null) themeKeys.push(defaultThemeKey);
 				applied = {
-					themes: new Set([...variant.bundledThemes, ...themeKeys]),
-					langs: new Set((merged.langs ?? []).map(stringKey).filter((key) => key !== null)),
+					themes: new Set([
+						...variant.bundledThemes,
+						...(merged.themes ?? []).map(inputKey),
+						inputKey(merged.defaultTheme)
+					]),
+					langs: new Set((merged.langs ?? []).map(inputKey)),
 					options: merged
 				};
+
+				const result = await run(mod, merged);
 				// init() wires its workspace itself — don't re-attach it later
 				if (merged.workspace) attachedWorkspaces.add(merged.workspace);
-
-				return run(mod, merged);
+				return result;
 			})().catch((error) => {
 				// don't cache the failure: the next mount retries instead of every editor
 				// on the page staying broken until a full reload
@@ -333,8 +327,8 @@ export const ensureLazyEditor = (options?: InitOptions): Promise<void> =>
  * engine and theme/syntax registries — they are not isolated from each
  * other. Don't call this together with {@link preloadMonaco} (or
  * {@link ensureLazyEditor}/{@link ensureLazyEditorCore}) on the same
- * page/SPA session: whichever loads first wins, and the other call is
- * ignored with a console warning rather than corrupting the running editor.
+ * page/SPA session: whichever loads first wins, and the other call
+ * throws rather than corrupting the running editor.
  */
 export const preloadMonacoCore = (options?: InitOptions): Promise<Monaco> =>
 	runInit(CORE_VARIANT, options);
