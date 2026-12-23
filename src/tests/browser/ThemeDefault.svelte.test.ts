@@ -30,24 +30,24 @@ describe('default theming via prefers-color-scheme', () => {
 	it('applies the theme matching the system preference and follows it', async () => {
 		const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
 
-		const screen = render(MonacoHost, { initial: 'system themed' });
+		const screen = await render(MonacoHost, { initial: 'system themed' });
 		const host = screen.component as unknown as HostApi;
 		await waitForEditor(host);
 
 		const defaultBackground = editorBackground();
-		screen.unmount();
+		await screen.unmount();
 
 		// an explicit theme matching the preference must look identical...
-		const expected = render(MonacoHost, {
+		const expected = await render(MonacoHost, {
 			initial: 'system themed',
 			theme: systemDark ? 'vitesse-dark' : 'vitesse-light'
 		});
 		await waitForEditor(expected.component as unknown as HostApi);
 		expect(editorBackground()).toBe(defaultBackground);
-		expected.unmount();
+		await expected.unmount();
 
 		// ...and the opposite theme must differ
-		const opposite = render(MonacoHost, {
+		const opposite = await render(MonacoHost, {
 			initial: 'system themed',
 			theme: systemDark ? 'vitesse-light' : 'vitesse-dark'
 		});

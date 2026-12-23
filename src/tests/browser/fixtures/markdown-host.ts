@@ -10,8 +10,8 @@ export interface MarkdownHostApi {
 }
 
 /** Renders the host fixture; `component` is cast to its exported functions. */
-export function renderHost(props: Record<string, unknown> = {}) {
-	const screen = render(MarkdownHost, props);
+export async function renderHost(props: Record<string, unknown> = {}) {
+	const screen = await render(MarkdownHost, props);
 	return { screen, host: screen.component as unknown as MarkdownHostApi };
 }
 

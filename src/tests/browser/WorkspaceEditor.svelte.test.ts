@@ -25,8 +25,8 @@ interface WorkspaceHostApi {
 	getValue(): string;
 }
 
-function renderHost(props: Record<string, unknown> = {}) {
-	const screen = render(WorkspaceHost, { workspace, ...props });
+async function renderHost(props: Record<string, unknown> = {}) {
+	const screen = await render(WorkspaceHost, { workspace, ...props });
 	return { screen, host: screen.component as unknown as WorkspaceHostApi };
 }
 
@@ -43,7 +43,7 @@ async function waitForModel(host: WorkspaceHostApi): Promise<MonacoCodeEditor> {
 
 describe('MonacoEditor with a workspace', () => {
 	it('opens the entry file by default', async () => {
-		const { host } = renderHost();
+		const { host } = await renderHost();
 		const editor = await waitForModel(host);
 
 		expect(host.getFile()).toBe('a.md');
@@ -53,7 +53,7 @@ describe('MonacoEditor with a workspace', () => {
 	});
 
 	it('switches files reactively and keeps edits across switches', async () => {
-		const { host } = renderHost({ initialFile: 'a.md' });
+		const { host } = await renderHost({ initialFile: 'a.md' });
 		const editor = await waitForModel(host);
 
 		// edit file a
@@ -77,7 +77,7 @@ describe('MonacoEditor with a workspace', () => {
 	});
 
 	it('derives the language from the open file', async () => {
-		const { host } = renderHost({ initialFile: 'src/main.ts' });
+		const { host } = await renderHost({ initialFile: 'src/main.ts' });
 		const editor = await waitForModel(host);
 
 		await vi.waitFor(() => {
@@ -86,7 +86,7 @@ describe('MonacoEditor with a workspace', () => {
 	});
 
 	it('follows workspace history navigation', async () => {
-		const { host } = renderHost({ initialFile: 'a.md', followHistory: true });
+		const { host } = await renderHost({ initialFile: 'a.md', followHistory: true });
 		await waitForModel(host);
 
 		workspace.history.push('b.md');

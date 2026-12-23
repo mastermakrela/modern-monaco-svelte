@@ -4,7 +4,7 @@ import { renderHost, waitForEditor } from './fixtures/markdown-host.js';
 
 describe('MarkdownEditor', () => {
 	it('uses the markdown language and prose-friendly defaults', async () => {
-		const { host } = renderHost({ initial: '# hi' });
+		const { host } = await renderHost({ initial: '# hi' });
 		const editor = await waitForEditor(host);
 
 		expect(editor.getModel()?.getLanguageId()).toBe('markdown');
@@ -17,14 +17,14 @@ describe('MarkdownEditor', () => {
 	});
 
 	it('lets options override the defaults', async () => {
-		const { host } = renderHost({ options: { lineNumbers: 'on' } });
+		const { host } = await renderHost({ options: { lineNumbers: 'on' } });
 		const editor = await waitForEditor(host);
 
 		expect(editor.getRawOptions().lineNumbers).toBe('on');
 	});
 
 	it('toggles bold with the markdown-bold action', async () => {
-		const { host } = renderHost({ initial: 'hello' });
+		const { host } = await renderHost({ initial: 'hello' });
 		const editor = await waitForEditor(host);
 
 		editor.setSelection({
@@ -42,7 +42,7 @@ describe('MarkdownEditor', () => {
 	});
 
 	it('toggles bold over a multi-line selection and keeps it selected', async () => {
-		const { host } = renderHost({ initial: 'one\ntwo' });
+		const { host } = await renderHost({ initial: 'one\ntwo' });
 		const editor = await waitForEditor(host);
 
 		editor.setSelection({ startLineNumber: 1, startColumn: 1, endLineNumber: 2, endColumn: 4 });
@@ -56,7 +56,7 @@ describe('MarkdownEditor', () => {
 	});
 
 	it('wraps the selection as a link with the url placeholder selected', async () => {
-		const { host } = renderHost({ initial: 'click' });
+		const { host } = await renderHost({ initial: 'click' });
 		const editor = await waitForEditor(host);
 
 		editor.setSelection({
@@ -73,7 +73,7 @@ describe('MarkdownEditor', () => {
 	});
 
 	it('continues lists on Enter', async () => {
-		const { host } = renderHost({ initial: '- item' });
+		const { host } = await renderHost({ initial: '- item' });
 		const editor = await waitForEditor(host);
 
 		editor.setPosition({ lineNumber: 1, column: 7 });
@@ -87,7 +87,7 @@ describe('MarkdownEditor', () => {
 	});
 
 	it('removes empty list items on Enter', async () => {
-		const { host } = renderHost({ initial: '- item\n- ' });
+		const { host } = await renderHost({ initial: '- item\n- ' });
 		const editor = await waitForEditor(host);
 
 		editor.setPosition({ lineNumber: 2, column: 3 });
@@ -100,7 +100,7 @@ describe('MarkdownEditor', () => {
 	});
 
 	it('applies inline bold/italic decorations', async () => {
-		const { host } = renderHost({ initial: '**bold** and *em*' });
+		const { host } = await renderHost({ initial: '**bold** and *em*' });
 		await waitForEditor(host);
 
 		await vi.waitFor(() => {
@@ -110,7 +110,7 @@ describe('MarkdownEditor', () => {
 	});
 
 	it('skips decorations when inlineDecorations is false', async () => {
-		const { host } = renderHost({ initial: '**bold**', inlineDecorations: false });
+		const { host } = await renderHost({ initial: '**bold**', inlineDecorations: false });
 		const editor = await waitForEditor(host);
 
 		// give the renderer time to paint the line before asserting absence

@@ -29,7 +29,7 @@ async function waitForLiveEditor(timeout = 25_000): Promise<void> {
 
 describe('LazyMonacoEditor', () => {
 	it('renders a live editor from embedded code', async () => {
-		render(LazyMonacoEditor, {
+		await render(LazyMonacoEditor, {
 			value: '# hello lazy',
 			language: 'markdown',
 			class: 'lazy-host'
@@ -51,7 +51,7 @@ describe('LazyMonacoEditor', () => {
 		});
 		expect(html.startsWith('<monaco-editor>')).toBe(true);
 
-		render(LazyMonacoEditor, { html });
+		await render(LazyMonacoEditor, { html });
 
 		// the Shiki prerender is visible immediately, before the editor loads
 		const prerender = document.querySelector('.monaco-editor-prerender');

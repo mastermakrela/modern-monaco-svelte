@@ -20,8 +20,8 @@ interface MonacoHostApi {
 }
 
 /** Renders the host fixture; `component` is cast to its exported functions. */
-function renderHost(props: Record<string, unknown> = {}) {
-	const screen = render(MonacoHost, props);
+async function renderHost(props: Record<string, unknown> = {}) {
+	const screen = await render(MonacoHost, props);
 	return { screen, host: screen.component as unknown as MonacoHostApi };
 }
 
@@ -38,7 +38,7 @@ async function waitForEditor(host: MonacoHostApi): Promise<MonacoCodeEditor> {
 
 describe('MonacoEditor', () => {
 	it('creates an editor with the initial value', async () => {
-		const { host } = renderHost({ initial: 'hello world' });
+		const { host } = await renderHost({ initial: 'hello world' });
 		const editor = await waitForEditor(host);
 
 		expect(editor.getValue()).toBe('hello world');
@@ -46,7 +46,7 @@ describe('MonacoEditor', () => {
 	});
 
 	it('propagates editor edits to the bound value', async () => {
-		const { host } = renderHost({ initial: 'world' });
+		const { host } = await renderHost({ initial: 'world' });
 		const editor = await waitForEditor(host);
 
 		editor.trigger('test', 'type', { text: 'hello ' });
@@ -58,7 +58,7 @@ describe('MonacoEditor', () => {
 	});
 
 	it('applies external value changes to the editor', async () => {
-		const { host } = renderHost({ initial: 'before' });
+		const { host } = await renderHost({ initial: 'before' });
 		const editor = await waitForEditor(host);
 
 		host.setValue('after');
@@ -69,7 +69,7 @@ describe('MonacoEditor', () => {
 	});
 
 	it('preserves the undo stack and cursor across external value changes', async () => {
-		const { host } = renderHost({ initial: 'start' });
+		const { host } = await renderHost({ initial: 'start' });
 		const editor = await waitForEditor(host);
 
 		// a user edit at the end, then a cursor placed mid-document
@@ -94,7 +94,7 @@ describe('MonacoEditor', () => {
 
 	it('calls onready with the editor and monaco namespace', async () => {
 		const onready = vi.fn();
-		const { host } = renderHost({ initial: '', onready });
+		const { host } = await renderHost({ initial: '', onready });
 		const editor = await waitForEditor(host);
 
 		expect(onready).toHaveBeenCalledTimes(1);
@@ -104,7 +104,7 @@ describe('MonacoEditor', () => {
 	});
 
 	it('switches themes reactively', async () => {
-		const { host } = renderHost({
+		const { host } = await renderHost({
 			initial: 'theme test',
 			theme: 'vitesse-dark',
 			themes: ['vitesse-light']
@@ -122,7 +122,7 @@ describe('MonacoEditor', () => {
 	});
 
 	it('switches the model language reactively', async () => {
-		const { host } = renderHost({ initial: '# hi', language: 'plaintext' });
+		const { host } = await renderHost({ initial: '# hi', language: 'plaintext' });
 		const editor = await waitForEditor(host);
 		expect(editor.getModel()?.getLanguageId()).toBe('plaintext');
 
@@ -134,7 +134,7 @@ describe('MonacoEditor', () => {
 	});
 
 	it('applies reactive options (readOnly) live', async () => {
-		const { host } = renderHost({ initial: 'locked', readOnly: true });
+		const { host } = await renderHost({ initial: 'locked', readOnly: true });
 		const editor = await waitForEditor(host);
 
 		// read-only: typing is rejected
@@ -151,19 +151,19 @@ describe('MonacoEditor', () => {
 	});
 
 	it('renders a hidden form input kept in sync with the value', async () => {
-		const direct = render(MonacoEditor, { name: 'content', value: 'form text' });
+		const direct = await render(MonacoEditor, { name: 'content', value: 'form text' });
 
 		const input = document.querySelector<HTMLInputElement>('input[name="content"]');
 		expect(input).not.toBeNull();
 		expect(input!.value).toBe('form text');
-		direct.unmount();
+		await direct.unmount();
 	});
 
 	it('cleans up the editor on unmount', async () => {
-		const { screen, host } = renderHost({ initial: 'bye' });
+		const { screen, host } = await renderHost({ initial: 'bye' });
 		await waitForEditor(host);
 
-		screen.unmount();
+		await screen.unmount();
 
 		expect(document.querySelector('.monaco-editor')).toBeNull();
 	});

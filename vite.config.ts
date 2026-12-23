@@ -37,7 +37,6 @@ export default defineConfig({
 		},
 		projects: [
 			{
-				extends: './vite.config.ts',
 				test: {
 					name: 'unit',
 					environment: 'node',
@@ -45,7 +44,6 @@ export default defineConfig({
 				}
 			},
 			{
-				extends: './vite.config.ts',
 				test: {
 					name: 'browser',
 					include: ['src/tests/browser/**/*.test.ts'],

@@ -15,7 +15,7 @@ const workspace = new Workspace({
 describe('LazyMonacoEditor with a workspace', () => {
 	it('opens the workspace file and reports external changes via onchange', async () => {
 		const onchange = vi.fn();
-		render(LazyMonacoEditor, { workspace, filename: 'note.md', onchange });
+		await render(LazyMonacoEditor, { workspace, filename: 'note.md', onchange });
 
 		await vi.waitFor(
 			() => {
