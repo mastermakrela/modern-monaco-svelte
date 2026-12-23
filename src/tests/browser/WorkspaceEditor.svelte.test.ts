@@ -13,7 +13,7 @@ const workspace = new Workspace({
 	initialFiles: {
 		'a.md': '# file a',
 		'b.md': '# file b',
-		'src/main.ts': 'console.log("main")'
+		'src/main.py': 'print("main")'
 	},
 	entryFile: 'a.md'
 });
@@ -77,11 +77,11 @@ describe('MonacoEditor with a workspace', () => {
 	});
 
 	it('derives the language from the open file', async () => {
-		const { host } = await renderHost({ initialFile: 'src/main.ts' });
+		const { host } = await renderHost({ initialFile: 'src/main.py' });
 		const editor = await waitForModel(host);
 
 		await vi.waitFor(() => {
-			expect(editor.getModel()?.getLanguageId()).toBe('typescript');
+			expect(editor.getModel()?.getLanguageId()).toBe('python');
 		});
 	});
 
@@ -110,7 +110,7 @@ describe('WorkspaceState', () => {
 		try {
 			await vi.waitFor(() => {
 				expect(state.files).toContain('a.md');
-				expect(state.files).toContain('src/main.ts');
+				expect(state.files).toContain('src/main.py');
 			});
 
 			state.open('b.md');
