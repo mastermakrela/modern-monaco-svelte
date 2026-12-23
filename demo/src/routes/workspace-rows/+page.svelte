@@ -208,6 +208,12 @@
 		gap: 1rem;
 	}
 
+	@media (max-width: 40rem) {
+		.layout {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
 	aside {
 		display: flex;
 		flex-direction: column;
