@@ -1,18 +1,25 @@
 <script lang="ts">
+	import type { Workspace } from 'modern-monaco';
 	import MonacoDiffEditor from '../../../lib/MonacoDiffEditor.svelte';
 	import type { Monaco, MonacoDiffEditorInstance } from '../../../lib/types.js';
 
 	let {
 		original: initialOriginal = '',
 		modified: initialModified = '',
-		language = 'plaintext',
+		language: initialLanguage = 'plaintext',
 		readOnly: initialReadOnly = true,
+		workspace = undefined,
+		originalFile = undefined,
+		modifiedFile = undefined,
 		onready = undefined
 	}: {
 		original?: string;
 		modified?: string;
 		language?: string;
 		readOnly?: boolean;
+		workspace?: Workspace;
+		originalFile?: string;
+		modifiedFile?: string;
 		onready?: (editor: MonacoDiffEditorInstance, monaco: Monaco) => void;
 	} = $props();
 
@@ -24,6 +31,8 @@
 	let editor = $state<MonacoDiffEditorInstance>();
 	// svelte-ignore state_referenced_locally
 	let readOnly = $state(initialReadOnly);
+	// svelte-ignore state_referenced_locally
+	let language = $state(initialLanguage);
 
 	export function getModified(): string {
 		return modified;
@@ -37,6 +46,9 @@
 	export function getEditor(): MonacoDiffEditorInstance | undefined {
 		return editor;
 	}
+	export function setLanguage(next: string) {
+		language = next;
+	}
 	export function setReadOnly(next: boolean) {
 		readOnly = next;
 	}
@@ -48,6 +60,9 @@
 	{original}
 	{language}
 	{readOnly}
+	{workspace}
+	{originalFile}
+	{modifiedFile}
 	{onready}
 	class="host-diff"
 />

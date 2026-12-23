@@ -7,11 +7,12 @@
 
 <script lang="ts">
 	import type { Workspace } from 'modern-monaco';
-	import { onMount, type Snippet, untrack } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import {
 		applyExternalValue,
 		attachWorkspace,
 		editorInitOptions,
+		openWorkspaceFile,
 		preloadMonaco
 	} from './monaco.js';
 	import { DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, resolveTheme } from './theme.svelte.js';
@@ -127,6 +128,10 @@
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- teardown bookkeeping, never read reactively
 	const ownedModels = new Set<{ dispose(): void }>();
 
+	// openTextDocument() puts the file into an editor — without one of ours it
+	// would take over whichever editor on the page has focus
+	const detachedEditor = { setModel() {}, updateOptions() {}, restoreViewState() {} };
+
 	onMount(() => {
 		const disposables: { dispose(): void }[] = [];
 
@@ -191,40 +196,40 @@
 		if (!monaco || !editor) return;
 		const m = monaco;
 		const ed = editor;
-		const oVal = untrack(() => original);
-		const mVal = untrack(() => modified);
 
 		let cancelled = false;
-		const created: { dispose(): void }[] = [];
-
-		const makeModel = async (
-			file: string | undefined,
-			value: string,
-			lang: string,
-			side: string
-		) => {
-			if (ws && file) return ws.openTextDocument(file);
-			const model = m.editor.createModel(value, lang, `diff://${side}/${++uriSeq}`);
-			created.push(model);
-			ownedModels.add(model);
-			return model;
-		};
+		const isStale = () => cancelled || disposed;
+		const openFile = (path: string | undefined) =>
+			ws && path ? openWorkspaceFile(ws, path, detachedEditor, isStale) : null;
 
 		(async () => {
-			const [originalModel, modifiedModel] = await Promise.all([
-				makeModel(oFile, oVal, oLang, 'original'),
-				makeModel(mFile, mVal, mLang, 'modified')
+			const [originalFileModel, modifiedFileModel] = await Promise.all([
+				openFile(oFile),
+				openFile(mFile)
 			]);
-			if (cancelled || disposed) return;
-			ed.setModel({ original: originalModel, modified: modifiedModel });
-		})();
+			if (isStale()) return;
+
+			const replaced = [...ownedModels];
+			ownedModels.clear();
+			const ownModel = (value: string, lang: string, side: string) => {
+				const model = m.editor.createModel(value, lang, `diff://${side}/${++uriSeq}`);
+				ownedModels.add(model);
+				return model;
+			};
+			ed.setModel({
+				original: originalFileModel ?? ownModel(original, oLang, 'original'),
+				modified: modifiedFileModel ?? ownModel(modified, mLang, 'modified')
+			});
+			// monaco throws when a model goes away while an editor still shows it
+			replaced.forEach((model) => model.dispose());
+		})().catch((error) => {
+			if (!isStale()) {
+				console.error('[modern-monaco-svelte] failed to open the diff files:', error);
+			}
+		});
 
 		return () => {
 			cancelled = true;
-			created.forEach((model) => {
-				ownedModels.delete(model);
-				model.dispose();
-			});
 		};
 	});
 
@@ -236,20 +241,14 @@
 		if (model && model.getValue() !== next) model.setValue(next);
 	});
 
-	// Push external modified content into its model (value mode only). When
-	// editable, apply it as an undoable edit so the undo stack and cursor/scroll
-	// survive a mid-edit rewrite (matching MonacoEditor); otherwise setValue.
+	// Push external modified content into its model (value mode only).
 	$effect(() => {
 		const next = modified;
 		if (workspace && modifiedFile) return;
 		const ed = editor;
 		const model = ed?.getModel()?.modified;
 		if (!ed || !model || model.getValue() === next) return;
-		if (readOnly) {
-			model.setValue(next);
-		} else {
-			applyExternalValue(ed.getModifiedEditor(), next);
-		}
+		applyExternalValue(ed.getModifiedEditor(), next);
 	});
 
 	// Reactive theme switching (explicit prop or live prefers-color-scheme).

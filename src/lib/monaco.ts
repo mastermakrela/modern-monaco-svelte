@@ -101,7 +101,11 @@ export function applyExternalValue(editor: MonacoCodeEditor, next: string): void
 	// bracket the replacement in its own undo stop so the user can undo just
 	// the external change (and undo past it into their own edit history)
 	editor.pushUndoStop();
-	editor.executeEdits('external', [{ range: model.getFullModelRange(), text: next }]);
+	const applied = editor.executeEdits('external', [
+		{ range: model.getFullModelRange(), text: next }
+	]);
+	// a read-only editor rejects edits, and has no undo history to keep
+	if (!applied) model.setValue(next);
 	editor.pushUndoStop();
 	if (viewState) editor.restoreViewState(viewState);
 }
@@ -124,12 +128,69 @@ export function attachWorkspace(workspace: Workspace, monaco: Monaco): void {
 	const candidate = workspace as unknown as { setupMonaco?: (monaco: Monaco) => void };
 	if (typeof candidate.setupMonaco === 'function') {
 		candidate.setupMonaco(monaco);
+		reloadRecreatedFiles(workspace, monaco);
 	} else {
 		console.error(
 			'[modern-monaco-svelte] Unable to attach the workspace after init: workspace.setupMonaco() is missing ' +
 				'(modern-monaco internals changed). Register the workspace before the first editor mounts via preloadMonaco({ workspace }).'
 		);
 	}
+}
+
+/**
+ * modern-monaco keeps the model of a removed file and only refreshes it on
+ * `modify`, so a file created again at that path would show (and then save)
+ * the removed content.
+ */
+function reloadRecreatedFiles(workspace: Workspace, monaco: Monaco): void {
+	workspace.fs.watch(
+		'/',
+		{ recursive: true },
+		async (
+			kind: 'create' | 'modify' | 'remove',
+			pathname: string,
+			_type?: number,
+			context?: { isModelContentChange?: boolean }
+		) => {
+			if (kind !== 'create' || context?.isModelContentChange) return;
+			const model = monaco.editor.getModel(monaco.Uri.parse(`file://${pathname}`));
+			if (!model) return;
+			const content = await workspace.fs.readTextFile(pathname);
+			if (!model.isDisposed() && model.getValue() !== content) model.setValue(content);
+		}
+	);
+}
+
+/** The part of an editor `workspace.openTextDocument()` touches. */
+type DocumentTarget = Pick<MonacoCodeEditor, 'setModel' | 'updateOptions' | 'restoreViewState'>;
+
+/**
+ * Opens a workspace file into `target`, retrying briefly on not-found — a
+ * freshly constructed workspace seeds `initialFiles` into IndexedDB
+ * asynchronously. Gives up quietly once `isStale` reports true.
+ */
+export async function openWorkspaceFile(
+	workspace: Workspace,
+	path: string,
+	target: DocumentTarget,
+	isStale: () => boolean
+): Promise<ReturnType<MonacoCodeEditor['getModel']>> {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			return await workspace.openTextDocument(path, undefined, target as MonacoCodeEditor);
+		} catch (error) {
+			if (attempt >= 4 || !isNotFound(error)) throw error;
+			await new Promise((resolve) => setTimeout(resolve, 150));
+			if (isStale()) return null;
+		}
+	}
+}
+
+function isNotFound(error: unknown): boolean {
+	return (
+		error instanceof Error &&
+		(error.constructor.name === 'NotFoundError' || error.message.includes('No such file'))
+	);
 }
 
 /**
@@ -270,13 +331,20 @@ function createInitSingleton<T>(
 	};
 }
 
-const runInit = createInitSingleton<Monaco>((mod, merged) => mod.init(merged), {
-	// a workspace arriving after init is attached via attachWorkspace()
-	handlesLateWorkspace: true,
-	// only init mode injects the base theme pair (and only for whichever
-	// variant wins) — lazy mode loads themes per element, none injected there
-	applyVariantBaseOptions: true
-});
+const runInit = createInitSingleton<Monaco>(
+	async (mod, merged) => {
+		const monaco = await mod.init(merged);
+		if (merged.workspace) reloadRecreatedFiles(merged.workspace, monaco);
+		return monaco;
+	},
+	{
+		// a workspace arriving after init is attached via attachWorkspace()
+		handlesLateWorkspace: true,
+		// only init mode injects the base theme pair (and only for whichever
+		// variant wins) — lazy mode loads themes per element, none injected there
+		applyVariantBaseOptions: true
+	}
+);
 
 const runLazy = createInitSingleton<void>((mod, merged) => {
 	mod.lazy(merged);

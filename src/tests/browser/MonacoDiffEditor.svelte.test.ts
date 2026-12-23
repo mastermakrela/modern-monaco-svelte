@@ -1,7 +1,9 @@
+import { Workspace } from 'modern-monaco';
 import { describe, expect, it, vi } from 'vitest';
 import { preloadMonaco } from '../../lib/monaco.js';
-import type { MonacoDiffEditorInstance } from '../../lib/types.js';
+import type { MonacoCodeEditor, MonacoDiffEditorInstance } from '../../lib/types.js';
 import DiffHost from './fixtures/DiffHost.svelte';
+import WorkspaceHost from './fixtures/WorkspaceHost.svelte';
 import { render } from 'vitest-browser-svelte';
 
 // init is page-global — register every theme used in this file up front.
@@ -12,6 +14,7 @@ interface DiffHostApi {
 	setModified(next: string): void;
 	setOriginal(next: string): void;
 	getEditor(): MonacoDiffEditorInstance | undefined;
+	setLanguage(next: string): void;
 	setReadOnly(next: boolean): void;
 }
 
@@ -98,6 +101,66 @@ describe('MonacoDiffEditor', () => {
 		expect(editorA.getModel()?.modified.getValue()).toBe('a-mod');
 		expect(editorB.getModel()?.original.getValue()).toBe('b-orig');
 		expect(editorB.getModel()?.modified.getValue()).toBe('b-mod');
+	});
+
+	it('swaps the language without disposing models still in use', async () => {
+		const { host } = await renderHost({ original: 'a', modified: 'b' });
+		const editor = await waitForEditor(host);
+		// monaco reports a model disposed under a live diff editor as an uncaught error
+		const errors: string[] = [];
+		const onError = (event: ErrorEvent) => errors.push(event.message);
+		window.addEventListener('error', onError);
+
+		host.setLanguage('python');
+		await vi.waitFor(() => expect(editor.getModel()?.modified.getLanguageId()).toBe('python'));
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		window.removeEventListener('error', onError);
+
+		expect(errors).toEqual([]);
+		expect(editor.getModel()?.original.getValue()).toBe('a');
+	});
+
+	it('diffs workspace files without touching other editors on the page', async () => {
+		const workspace = new Workspace({
+			name: `test-diff-${crypto.randomUUID()}`,
+			initialFiles: { 'open.md': 'open', 'before.md': 'before', 'after.md': 'after' },
+			entryFile: 'open.md'
+		});
+		const other = await render(WorkspaceHost, { workspace, options: { readOnly: true } });
+		const otherHost = other.component as unknown as { getEditor(): MonacoCodeEditor | undefined };
+		await vi.waitFor(() => expect(otherHost.getEditor()?.getValue()).toBe('open'), {
+			timeout: 25_000
+		});
+
+		const { host } = await renderHost({
+			workspace,
+			originalFile: 'before.md',
+			modifiedFile: 'after.md'
+		});
+		const editor = await waitForEditor(host);
+
+		expect(editor.getModel()?.original.getValue()).toBe('before');
+		expect(editor.getModel()?.modified.getValue()).toBe('after');
+		expect(host.getModified()).toBe('after');
+		expect(otherHost.getEditor()?.getValue()).toBe('open');
+		expect(otherHost.getEditor()?.getRawOptions().readOnly).toBe(true);
+	});
+
+	it('opens workspace files when it is the only editor on the page', async () => {
+		const workspace = new Workspace({
+			name: `test-diff-${crypto.randomUUID()}`,
+			initialFiles: { 'before.md': 'before', 'after.md': 'after' }
+		});
+		const { host } = await renderHost({
+			workspace,
+			originalFile: 'before.md',
+			modifiedFile: 'after.md'
+		});
+		const editor = await waitForEditor(host);
+
+		expect(editor.getModel()?.original.getValue()).toBe('before');
+		editor.getModifiedEditor().trigger('test', 'type', { text: 'x' });
+		expect(host.getModified()).toBe('after');
 	});
 
 	it('cleans up the editor on unmount', async () => {

@@ -150,6 +150,16 @@ describe('MonacoEditor', () => {
 		});
 	});
 
+	it('applies external value changes while read-only', async () => {
+		const { host } = await renderHost({ initial: 'before', readOnly: true });
+		const editor = await waitForEditor(host);
+
+		host.setValue('after');
+
+		await vi.waitFor(() => expect(editor.getValue()).toBe('after'));
+		expect(host.getValue()).toBe('after');
+	});
+
 	it('renders a hidden form input kept in sync with the value', async () => {
 		const direct = await render(MonacoEditor, { name: 'content', value: 'form text' });
 
