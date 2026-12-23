@@ -19,7 +19,7 @@
 	const llmsTxtHref = asset('llms.txt');
 </script>
 
-<div class="app" class:dark={ui.dark}>
+<div class={['app', { dark: ui.dark }]}>
 	<header>
 		<button
 			class="menu-toggle"
@@ -46,7 +46,7 @@
 	</header>
 
 	<div class="body">
-		<nav id="site-nav" class:open={menuOpen}>
+		<nav id="site-nav" class={{ open: menuOpen }}>
 			{#each groups as group (group.label)}
 				<div class="group">
 					<span class="group-label">{group.label}</span>

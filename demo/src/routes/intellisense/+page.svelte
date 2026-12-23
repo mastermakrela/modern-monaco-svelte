@@ -164,7 +164,7 @@ describeCorner(room);
 			<aside>
 				<nav>
 					{#each explorer.files as path (path)}
-						<button class:active={path === explorer.current} onclick={() => explorer.open(path)}>
+						<button class={{ active: path === explorer.current }} onclick={() => explorer.open(path)}>
 							{path}
 						</button>
 					{/each}

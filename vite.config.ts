@@ -2,6 +2,7 @@ import adapter from '@sveltejs/adapter-auto';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
+import { renderMarkdownEditor } from './src/lib/ssr.js';
 
 export default defineConfig({
 	plugins: [
@@ -21,7 +22,7 @@ export default defineConfig({
 	optimizeDeps: {
 		// pre-bundle upfront so a mid-session discovery doesn't invalidate
 		// module URLs (breaks vitest browser iframes; slows first dev load)
-		include: ['modern-monaco', 'modern-monaco/ssr']
+		include: ['modern-monaco']
 	},
 	test: {
 		onUnhandledError(error: { name?: string; message?: string; stack?: string }) {
@@ -53,6 +54,11 @@ export default defineConfig({
 					browser: {
 						enabled: true,
 						provider: playwright(),
+						// modern-monaco/ssr only runs on a server, so tests render through node
+						commands: {
+							renderMarkdownEditor: (_context, ...args: Parameters<typeof renderMarkdownEditor>) =>
+								renderMarkdownEditor(...args)
+						},
 						instances: [{ browser: 'chromium' }]
 					}
 				}

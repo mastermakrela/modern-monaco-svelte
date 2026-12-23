@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
+import { commands } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import LazyMonacoEditor from '../../lib/LazyMonacoEditor.svelte';
-import { renderMarkdownEditor } from '../../lib/ssr.js';
+import type { renderMarkdownEditor } from '../../lib/ssr.js';
+
+declare module 'vitest/browser' {
+	interface BrowserCommands {
+		renderMarkdownEditor: typeof renderMarkdownEditor;
+	}
+}
 
 function editorText(): string {
 	// monaco renders spaces as NBSP in view lines
@@ -39,7 +46,7 @@ describe('LazyMonacoEditor', () => {
 	});
 
 	it('hydrates server-rendered HTML with a zero-flash prerender', async () => {
-		const html = await renderMarkdownEditor('# prerendered content', {
+		const html = await commands.renderMarkdownEditor('# prerendered content', {
 			userAgent: navigator.userAgent
 		});
 		expect(html.startsWith('<monaco-editor>')).toBe(true);

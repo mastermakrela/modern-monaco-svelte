@@ -135,10 +135,10 @@ console.log(line);
 
 	<div class="modifier-toggle">
 		<span>Extra cursor click:</span>
-		<button class:active={modifier === 'alt'} onclick={() => (modifier = 'alt')}>
+		<button class={{ active: modifier === 'alt' }} onclick={() => (modifier = 'alt')}>
 			Alt-click (default)
 		</button>
-		<button class:active={modifier === 'ctrlCmd'} onclick={() => (modifier = 'ctrlCmd')}>
+		<button class={{ active: modifier === 'ctrlCmd' }} onclick={() => (modifier = 'ctrlCmd')}>
 			Cmd/Ctrl-click
 		</button>
 	</div>
@@ -148,7 +148,7 @@ console.log(line);
 			<aside>
 				<nav>
 					{#each explorer.files as path (path)}
-						<button class:active={path === explorer.current} onclick={() => explorer.open(path)}>
+						<button class={{ active: path === explorer.current }} onclick={() => explorer.open(path)}>
 							{path}
 						</button>
 					{/each}

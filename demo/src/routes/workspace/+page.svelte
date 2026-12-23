@@ -171,8 +171,7 @@
 					{#each explorer.files as path (path)}
 						<div class="file-row">
 							<button
-								class="file-open"
-								class:active={path === explorer.current}
+								class={['file-open', { active: path === explorer.current }]}
 								onclick={() => explorer.open(path)}
 							>
 								{path}
@@ -212,7 +211,7 @@
 					<ol class="trail">
 						{#each historyTrail as path, index (index)}
 							<li>
-								<button class:active={index === historyIndex} onclick={() => goToTrailEntry(index)}>
+								<button class={{ active: index === historyIndex }} onclick={() => goToTrailEntry(index)}>
 									{path}
 								</button>
 							</li>
