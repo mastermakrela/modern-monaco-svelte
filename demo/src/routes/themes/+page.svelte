@@ -1,10 +1,6 @@
 <script lang="ts">
 	import { MonacoEditor } from 'modern-monaco-svelte';
 
-	// The curated set registered with the editor's `themes` prop at init time.
-	// modern-monaco's patched `monaco.editor.setTheme()` can only switch to a
-	// theme that was registered when the page's monaco instance was created —
-	// this list IS the full set the picker below can offer.
 	const themes = [
 		{ id: 'vitesse-dark', label: 'Vitesse Dark', kind: 'dark' },
 		{ id: 'vitesse-light', label: 'Vitesse Light', kind: 'light' },
@@ -17,7 +13,8 @@
 		{ id: 'catppuccin-latte', label: 'Catppuccin Latte', kind: 'light' },
 		{ id: 'tokyo-night', label: 'Tokyo Night', kind: 'dark' },
 		{ id: 'monokai', label: 'Monokai', kind: 'dark' },
-		{ id: 'solarized-light', label: 'Solarized Light', kind: 'light' }
+		{ id: 'solarized-light', label: 'Solarized Light', kind: 'light' },
+		{ id: 'andromeeda', label: 'Andromeeda', kind: 'dark' }
 	] as const;
 
 	let index = $state(0);
@@ -84,14 +81,12 @@
 <section>
 	<h2>Live theme switcher</h2>
 	<p>
-		modern-monaco's patched <code>monaco.editor.setTheme()</code> can only switch to a theme that
-		was registered when the page's editor first initialized — so this page pre-registers a curated
-		set of {themes.length} themes from
-		<a href="https://shiki.style/themes" target="_blank" rel="noreferrer">Shiki's theme gallery</a>
-		via the <code>themes</code> prop, and the picker below only offers those. Switching between them
-		is instant because nothing needs to load. Because this editor is given an explicit
-		<code>theme</code>, the app's light/dark toggle above doesn't affect it (only editors that omit
-		<code>theme</code> follow <code>dark</code>/<code>prefers-color-scheme</code>).
+		{themes.length} themes from
+		<a href="https://shiki.style/themes" target="_blank" rel="noreferrer">Shiki's theme gallery</a>.
+		None are registered up front: each one loads the first time you select it, and switching back is
+		instant. Because this editor is given an explicit <code>theme</code>, the app's light/dark toggle
+		above doesn't affect it (only editors that omit <code>theme</code> follow
+		<code>dark</code>/<code>prefers-color-scheme</code>).
 	</p>
 
 	<div class="picker">
@@ -107,14 +102,6 @@
 					{theme.label}
 				</button>
 			{/each}
-			<button
-				class="swatch not-registered"
-				disabled
-				title="'andromeeda' is a real Shiki theme, but it wasn't registered at init — switching to it would log a &quot;Theme not found&quot; warning instead of changing anything. Add it to the `themes` prop to enable it."
-			>
-				<span class="dot dark"></span>
-				andromeeda (not registered)
-			</button>
 		</div>
 		<button class="nav" onclick={next} aria-label="Next theme">›</button>
 	</div>
@@ -123,7 +110,6 @@
 		value={code}
 		language="typescript"
 		theme={active.id}
-		themes={themes.map((t) => t.id)}
 		class="editor"
 	>
 		{#snippet loading()}
@@ -190,11 +176,6 @@
 	.swatch.active {
 		border-color: currentColor;
 		font-weight: 600;
-	}
-
-	.swatch.not-registered {
-		cursor: not-allowed;
-		opacity: 0.5;
 	}
 
 	.dot {

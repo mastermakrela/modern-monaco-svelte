@@ -15,7 +15,7 @@ Svelte 5 components for [modern-monaco](https://github.com/esm-dev/modern-monaco
 bun add modern-monaco-svelte modern-monaco
 ```
 
-`modern-monaco` is a peer dependency. No vite/bundler configuration is needed — editor modules, grammars, and themes load from [esm.sh](https://esm.sh) at runtime (configurable via the `cdn` init option).
+`modern-monaco` (0.5.0 or newer) is a peer dependency. No vite/bundler configuration is needed — editor modules, grammars, and themes load from [esm.sh](https://esm.sh) at runtime (configurable via the `cdn` init option).
 
 ### TypeScript IntelliSense
 
@@ -118,7 +118,7 @@ If your app already tracks light/dark itself (e.g. [mode-watcher](https://github
 
 `dark` is ignored when an explicit `theme` is set, and leaving it `undefined` keeps the default `prefers-color-scheme` behavior.
 
-modern-monaco can only switch between themes registered at init — list every theme you switch between in `themes`, or register them early:
+Themes load on demand — changing `theme` to one that was never listed just works. `themes` on a component, or `preloadMonaco()`, only preloads them so the first switch needs no fetch:
 
 ```ts
 import { preloadMonaco } from 'modern-monaco-svelte';
@@ -127,7 +127,7 @@ import { preloadMonaco } from 'modern-monaco-svelte';
 preloadMonaco({ themes: ['rose-pine-moon', 'rose-pine-dawn'] });
 ```
 
-Init is page-global: options from all editors mounting before the first init resolves are merged; later additions are ignored with a warning.
+Init is page-global: options from all editors mounting before the first init resolves are merged. Later `themes` are still loaded, while any other late option is ignored with a warning. Lazy mode ignores late themes too.
 
 ## Workspaces (multi-file)
 
@@ -206,6 +206,8 @@ export const load = async ({ request }) => ({
 ```
 
 Browsers without that client hint (Firefox, Safari) fall back to a `color-scheme` cookie (`light`/`dark`) if your app sets one.
+
+Import `modern-monaco-svelte/ssr` only from server code: with modern-monaco 0.5.0, loading it in the browser breaks every editor on the page.
 
 Lazy mode exposes no editor instance (upstream limitation): no `bind:value` or runtime theme switching — use `MonacoEditor` when you need those. With a `workspace`, content changes can be observed via the `onchange` prop.
 

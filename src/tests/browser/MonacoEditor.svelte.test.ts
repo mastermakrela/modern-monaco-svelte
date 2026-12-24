@@ -5,9 +5,7 @@ import { preloadMonaco } from '../../lib/monaco.js';
 import type { MonacoCodeEditor } from '../../lib/types.js';
 import MonacoHost from './fixtures/MonacoHost.svelte';
 
-// modern-monaco can only switch between themes registered at init time, and
-// init is page-global — register every theme used anywhere in this file
-// before the first editor mounts.
+// preloaded so theme switches in these tests don't wait on a fetch
 await preloadMonaco({ themes: ['vitesse-dark', 'vitesse-light'] });
 
 interface MonacoHostApi {
@@ -101,6 +99,32 @@ describe('MonacoEditor', () => {
 		expect(onready.mock.calls[0][0]).toBe(editor);
 		expect(onready.mock.calls[0][1]).toHaveProperty('editor');
 		expect(onready.mock.calls[0][1]).toHaveProperty('Range');
+	});
+
+	it('switches to a theme that was never listed', async () => {
+		const { host } = await renderHost({ initial: 'late theme', theme: 'vitesse-dark' });
+		await waitForEditor(host);
+
+		const background = () =>
+			getComputedStyle(document.querySelector('.monaco-editor') as HTMLElement).backgroundColor;
+		const before = background();
+
+		host.setTheme('andromeeda');
+
+		await vi.waitFor(() => expect(background()).not.toBe(before), { timeout: 20_000 });
+	});
+
+	it('keeps the current theme when a new one cannot be loaded', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		await preloadMonaco().then((monaco) => monaco.editor.setTheme('vitesse-dark'));
+		const { host } = await renderHost({ initial: 'late theme', theme: 'no-such-theme' });
+		await waitForEditor(host);
+
+		expect(error).toHaveBeenCalled();
+		expect(
+			getComputedStyle(document.querySelector('.monaco-editor') as HTMLElement).backgroundColor
+		).toBe('rgb(18, 18, 18)');
+		error.mockRestore();
 	});
 
 	it('switches themes reactively', async () => {

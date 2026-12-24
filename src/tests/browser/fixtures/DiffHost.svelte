@@ -8,6 +8,7 @@
 		modified: initialModified = '',
 		language: initialLanguage = 'plaintext',
 		readOnly: initialReadOnly = true,
+		theme: initialTheme = undefined,
 		workspace = undefined,
 		originalFile = undefined,
 		modifiedFile = undefined,
@@ -17,6 +18,7 @@
 		modified?: string;
 		language?: string;
 		readOnly?: boolean;
+		theme?: string;
 		workspace?: Workspace;
 		originalFile?: string;
 		modifiedFile?: string;
@@ -33,6 +35,8 @@
 	let readOnly = $state(initialReadOnly);
 	// svelte-ignore state_referenced_locally
 	let language = $state(initialLanguage);
+	// svelte-ignore state_referenced_locally
+	let theme = $state(initialTheme);
 
 	export function getModified(): string {
 		return modified;
@@ -49,6 +53,9 @@
 	export function setLanguage(next: string) {
 		language = next;
 	}
+	export function setTheme(next: string) {
+		theme = next;
+	}
 	export function setReadOnly(next: boolean) {
 		readOnly = next;
 	}
@@ -60,6 +67,7 @@
 	{original}
 	{language}
 	{readOnly}
+	{theme}
 	{workspace}
 	{originalFile}
 	{modifiedFile}

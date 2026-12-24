@@ -23,9 +23,7 @@
 		/**
 		 * Active theme (reactive). When omitted, the editor follows the
 		 * system's `prefers-color-scheme` using `themeLight`/`themeDark`
-		 * (live — it switches when the system setting changes). Switching
-		 * only works between themes registered at init time — list them in
-		 * `themes` or via `preloadMonaco()`.
+		 * (live — it switches when the system setting changes).
 		 */
 		theme?: string;
 		/** Theme used when the system prefers light (no explicit `theme`). */
@@ -39,14 +37,14 @@
 		 * Leave `undefined` to follow `prefers-color-scheme` (the default).
 		 */
 		dark?: boolean;
-		/** Additional themes to register at init so `theme` can switch to them later. */
+		/** Themes to preload, so the first switch to them needs no fetch. */
 		themes?: string[];
 		/** Monaco `IStandaloneEditorConstructionOptions` passed to `editor.create`. */
 		options?: EditorOptions;
 		/**
 		 * Extra modern-monaco init options (langs, lsp, cdn).
 		 * Init is page-global: options are merged across editors mounting before
-		 * the first init resolves and ignored afterwards.
+		 * the first init resolves; afterwards only new `themes` still load.
 		 */
 		init?: InitOptions;
 		/**
@@ -122,20 +120,21 @@
 			if (workspace) attachWorkspace(workspace, m);
 			monaco = m;
 
+			// not a create() option: that falls back to `vs` if the theme failed to load
+			m.editor.setTheme(resolvedTheme);
+
 			const created = m.editor.create(
 				container,
 				workspace
 					? {
 							// the open file provides the model
 							model: null,
-							theme: resolvedTheme,
 							automaticLayout: true,
 							...options
 						}
 					: {
 							value,
 							language,
-							theme: resolvedTheme,
 							automaticLayout: true,
 							...options
 						}
@@ -250,9 +249,16 @@
 
 	// Reactive theme switching (explicit prop or live prefers-color-scheme).
 	$effect(() => {
-		if (monaco && resolvedTheme) {
-			monaco.editor.setTheme(resolvedTheme);
-		}
+		const next = resolvedTheme;
+		if (!monaco || !next) return;
+		// a slow load must not override a newer theme
+		let stale = false;
+		void preloadMonaco({ themes: [next] }).then((m) => {
+			if (!stale) m.editor.setTheme(next);
+		});
+		return () => {
+			stale = true;
+		};
 	});
 
 	// Reactive language switching (file-driven languages win in workspace mode).

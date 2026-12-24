@@ -33,7 +33,7 @@
 		 * explicit `theme` is set. Leave `undefined` to follow the system.
 		 */
 		dark?: boolean;
-		/** Additional themes to register at init. */
+		/** Themes to preload, so the first switch to them needs no fetch. */
 		themes?: string[];
 		/** Monaco editor options — merged over the markdown-friendly defaults. */
 		options?: EditorOptions;
