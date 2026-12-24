@@ -197,7 +197,7 @@ describeCorner(room);
 			/>
 		</div>
 		<p class="caveat">
-			Inlay hints and CodeLens are enabled above, but as of modern-monaco 0.4.2 its TypeScript
+			Inlay hints and CodeLens are enabled above, but as of modern-monaco 0.5.0 its TypeScript
 			language service doesn't register providers for either yet — expect no visible effect until
 			that lands upstream. Everything else on this page (definitions, references, rename, quick
 			fixes, folding, bracket colorization, sticky scroll, minimap) is wired through the same

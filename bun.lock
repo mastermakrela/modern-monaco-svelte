@@ -32,7 +32,7 @@
         "vitest-browser-svelte": "^3.1.0",
       },
       "peerDependencies": {
-        "modern-monaco": ">=0.3.8",
+        "modern-monaco": ">=0.5.0",
         "svelte": "^5.7.0",
       },
     },

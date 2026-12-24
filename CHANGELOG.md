@@ -9,10 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Themes load at runtime: changing `theme` to one that was never listed now works, and `preloadMonaco({ themes })` after init loads them too. `themes` is now only an optional preload.
 - `workspacePath()` is exported, as the 0.2.0 notes already announced.
 
 ### Changed
 
+- The `modern-monaco` peer range is now `>=0.5.0`, the first version that can load themes at runtime.
 - The `svelte` peer range is now `^5.7.0` instead of `^5.0.0`: the library uses `MediaQuery` from `svelte/reactivity`, which Svelte added in 5.7.0, so it never ran on older versions.
 
 ### Fixed

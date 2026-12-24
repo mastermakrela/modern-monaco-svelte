@@ -1,15 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InitOptions } from '../../lib/types.js';
 
-const { initMock, lazyMock } = vi.hoisted(() => ({
+const { initMock, lazyMock, loadThemeMock, coreLoadThemeMock } = vi.hoisted(() => ({
 	initMock: vi.fn(async (options: unknown) => ({ __monaco: true, options })),
-	lazyMock: vi.fn()
+	lazyMock: vi.fn(),
+	loadThemeMock: vi.fn(async (theme: unknown) => void theme),
+	coreLoadThemeMock: vi.fn(async (theme: unknown) => void theme)
 }));
 
-vi.mock('modern-monaco', () => ({ init: initMock, lazy: lazyMock }));
+vi.mock('modern-monaco', () => ({ init: initMock, lazy: lazyMock, loadTheme: loadThemeMock }));
 // modern-monaco/core resolves to the same engine as modern-monaco at runtime
 // (see monaco.ts) — reuse the same mocks to exercise that in tests.
-vi.mock('modern-monaco/core', () => ({ init: initMock, lazy: lazyMock }));
+vi.mock('modern-monaco/core', () => ({
+	init: initMock,
+	lazy: lazyMock,
+	loadTheme: coreLoadThemeMock
+}));
 
 /** The part of a workspace the wrapper touches while attaching it. */
 function fakeWorkspace() {
@@ -25,6 +31,7 @@ async function loadModule() {
 describe('preloadMonaco', () => {
 	beforeEach(() => {
 		initMock.mockClear();
+		loadThemeMock.mockClear();
 		// monaco.ts only checks `typeof window`, so a stub is enough in node
 		vi.stubGlobal('window', {});
 	});
@@ -63,18 +70,40 @@ describe('preloadMonaco', () => {
 		});
 	});
 
-	it('warns and ignores options that arrive too late and ask for anything new', async () => {
+	it('loads late themes without a warning, but warns on late langs', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const { preloadMonaco } = await loadModule();
-		await preloadMonaco({ themes: ['rose-pine-dawn'] });
+		const first = preloadMonaco({ themes: ['rose-pine-dawn'] });
+		await first;
 
-		await preloadMonaco({ themes: ['too-late'] });
+		await preloadMonaco({ themes: ['late'], defaultTheme: 'late-default' });
+
+		expect(loadThemeMock.mock.calls).toEqual([['late'], ['late-default']]);
+		expect(warn).not.toHaveBeenCalled();
+		// loaded themes are no longer new
+		expect(preloadMonaco({ themes: ['late'] })).toBe(first);
+
+		await preloadMonaco({ langs: ['too-late'] });
 
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining('already initialized'));
 		expect(initMock).toHaveBeenCalledTimes(1);
-		expect(initMock).toHaveBeenCalledWith({
-			themes: ['rose-pine-dawn', 'vitesse-dark', 'vitesse-light']
-		});
+	});
+
+	it('resolves and logs when a late theme fails, and retries it later', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { preloadMonaco } = await loadModule();
+		const monaco = await preloadMonaco();
+		loadThemeMock.mockRejectedValueOnce(new Error('offline'));
+
+		await expect(preloadMonaco({ themes: ['flaky'] })).resolves.toBe(monaco);
+		expect(error).toHaveBeenCalledWith(
+			expect.stringContaining('[modern-monaco-svelte]'),
+			'flaky',
+			expect.any(Error)
+		);
+
+		await preloadMonaco({ themes: ['flaky'] });
+		expect(loadThemeMock).toHaveBeenCalledTimes(2);
 	});
 
 	it('registers the default light/dark pair even without options', async () => {
@@ -290,6 +319,17 @@ describe('preloadMonacoCore', () => {
 		await preloadMonacoCore({ themes: ['core-demo-ink'] });
 
 		expect(initMock).toHaveBeenCalledWith({ themes: ['core-demo-ink'] });
+	});
+
+	it('loads late themes through modern-monaco/core', async () => {
+		loadThemeMock.mockClear();
+		const { preloadMonacoCore } = await loadModule();
+		await preloadMonacoCore();
+
+		await preloadMonacoCore({ themes: ['core-demo-ink'] });
+
+		expect(coreLoadThemeMock).toHaveBeenCalledWith('core-demo-ink');
+		expect(loadThemeMock).not.toHaveBeenCalled();
 	});
 
 	it('shares its init singleton with preloadMonaco: only the first call actually loads', async () => {

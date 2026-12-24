@@ -7,8 +7,8 @@ Install: `npm i modern-monaco-svelte modern-monaco` (peer dependency: Svelte ^5)
 Key facts for coding agents:
 
 - Components: `MonacoEditor`, `MarkdownEditor`, `MonacoDiffEditor`, `LazyMonacoEditor`; entry points `modern-monaco-svelte`, `modern-monaco-svelte/ssr` (server-side `renderEditor`/`renderMarkdownEditor`), `modern-monaco-svelte/core` (slim, bring-your-own grammars/themes).
-- modern-monaco's `init()` is page-global: themes, langs, LSP config, and the workspace must be registered before the first editor on the page mounts (use `preloadMonaco()`); later options are ignored with a console warning.
-- `monaco.editor.setTheme()` can only switch to themes registered at init time.
+- modern-monaco's `init()` is page-global: langs, LSP config, and the workspace must be registered before the first editor on the page mounts (use `preloadMonaco()`); later changes to them are ignored with a console warning (a late workspace is still attached, without LSP integration).
+- Themes load on demand: set the `theme` prop to any theme name, or call `preloadMonaco({ themes })` before `monaco.editor.setTheme()`. Requires `modern-monaco` >=0.5.0.
 - Workspaces are IndexedDB-backed and browser-only; `WorkspaceState` is the reactive file-explorer helper.
 - Editors support `bind:value`, reactive `theme`/`dark` props, and a `loading` snippet.
 
@@ -24,7 +24,7 @@ Key facts for coding agents:
 
 - [Markdown & code editors](https://mastermakrela.github.io/modern-monaco-svelte/): two-way binding, markdown shortcuts, read-only code blocks
 - [Diff](https://mastermakrela.github.io/modern-monaco-svelte/diff): side-by-side and unified diff editor
-- [Theme switcher](https://mastermakrela.github.io/modern-monaco-svelte/themes): live switching across 12 pre-registered Shiki themes
+- [Theme switcher](https://mastermakrela.github.io/modern-monaco-svelte/themes): live switching across 13 Shiki themes, loaded on first selection
 - [Multi-file workspace](https://mastermakrela.github.io/modern-monaco-svelte/workspace): file explorer, history trail, VS Code-style prompts
 - [Workspace from DB rows](https://mastermakrela.github.io/modern-monaco-svelte/workspace-rows): two-way JSON sync into a workspace
 - [IntelliSense](https://mastermakrela.github.io/modern-monaco-svelte/intellisense): cross-file go-to-definition, rename, quick fixes via the built-in LSP

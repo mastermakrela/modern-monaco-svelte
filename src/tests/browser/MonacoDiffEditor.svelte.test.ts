@@ -6,7 +6,7 @@ import DiffHost from './fixtures/DiffHost.svelte';
 import WorkspaceHost from './fixtures/WorkspaceHost.svelte';
 import { render } from 'vitest-browser-svelte';
 
-// init is page-global — register every theme used in this file up front.
+// preloaded so mounting in these tests doesn't wait on a fetch
 await preloadMonaco({ themes: ['vitesse-dark', 'vitesse-light'] });
 
 interface DiffHostApi {
@@ -16,6 +16,7 @@ interface DiffHostApi {
 	getEditor(): MonacoDiffEditorInstance | undefined;
 	setLanguage(next: string): void;
 	setReadOnly(next: boolean): void;
+	setTheme(next: string): void;
 }
 
 async function renderHost(props: Record<string, unknown> = {}) {
@@ -55,6 +56,19 @@ describe('MonacoDiffEditor', () => {
 			expect(editor.getModel()?.original.getValue()).toBe('a2');
 			expect(editor.getModel()?.modified.getValue()).toBe('b2');
 		});
+	});
+
+	it('switches to a theme that was never listed', async () => {
+		const { host } = await renderHost({ original: 'a', modified: 'b', theme: 'vitesse-dark' });
+		await waitForEditor(host);
+
+		const background = () =>
+			getComputedStyle(document.querySelector('.monaco-editor') as HTMLElement).backgroundColor;
+		const before = background();
+
+		host.setTheme('dracula');
+
+		await vi.waitFor(() => expect(background()).not.toBe(before), { timeout: 20_000 });
 	});
 
 	it('keeps the modified side read-only by default', async () => {

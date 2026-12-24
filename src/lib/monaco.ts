@@ -232,7 +232,8 @@ const CORE_VARIANT: MonacoModuleVariant = {
  * Builds a page-global once-only initializer: options from every caller that
  * registers before the modern-monaco module finishes loading are merged into
  * a single call; options that arrive after that and ask for anything new are
- * ignored with a warning.
+ * ignored with a warning — except themes in init mode, which are loaded before
+ * the returned promise resolves.
  *
  * `modern-monaco` and `modern-monaco/core` share one engine and one set of
  * theme/syntax registries once either is imported — they are not isolated
@@ -247,22 +248,37 @@ function createInitSingleton<T>(
 	run: (mod: typeof import('modern-monaco'), merged: InitOptions) => T | Promise<T>,
 	{
 		handlesLateWorkspace = false,
-		applyVariantBaseOptions = false
-	}: { handlesLateWorkspace?: boolean; applyVariantBaseOptions?: boolean } = {}
+		applyVariantBaseOptions = false,
+		loadsLateThemes = false
+	}: {
+		handlesLateWorkspace?: boolean;
+		applyVariantBaseOptions?: boolean;
+		loadsLateThemes?: boolean;
+	} = {}
 ): (variant: MonacoModuleVariant, options?: InitOptions) => Promise<T> {
 	let promise: Promise<T> | null = null;
 	let committedVariant: MonacoModuleVariant | null = null;
 	let pending: InitOptions[] = [];
 	let applied: AppliedState | null = null;
+	let loaded: typeof import('modern-monaco') | null = null;
+
+	/** Requested themes (incl. `defaultTheme`) that are not registered yet. */
+	function lateThemes({ themes, defaultTheme }: InitOptions) {
+		const requested = new Set(themes);
+		if (defaultTheme !== undefined) requested.add(defaultTheme);
+		return [...requested].filter((theme) => !applied?.themes.has(inputKey(theme)));
+	}
 
 	/** Whether `options` asks for anything beyond what init already registered. */
 	function hasLateAdditions(options: InitOptions): boolean {
 		if (!applied) return true;
-		const { themes, langs } = applied;
-		const { themes: lateThemes, langs: lateLangs, defaultTheme, workspace, ...rest } = options;
-		if (lateThemes?.some((theme) => !themes.has(inputKey(theme)))) return true;
+		if (!loadsLateThemes && lateThemes(options).length > 0) return true;
+		const { langs } = applied;
+		const { langs: lateLangs, workspace, ...rest } = options;
+		// compared above
+		delete rest.themes;
+		delete rest.defaultTheme;
 		if (lateLangs?.some((lang) => !langs.has(inputKey(lang)))) return true;
-		if (defaultTheme !== undefined && !themes.has(inputKey(defaultTheme))) return true;
 		const others: InitOptions = handlesLateWorkspace ? rest : { ...rest, workspace };
 		const initial: Record<string, unknown> = { ...applied.options };
 		return Object.entries(definedEntries(others)).some(([key, value]) => value !== initial[key]);
@@ -284,12 +300,14 @@ function createInitSingleton<T>(
 					'use different entry points.'
 			);
 		}
+		let late: ReturnType<typeof lateThemes> = [];
 		if (options) {
 			if (applied) {
+				if (loadsLateThemes) late = lateThemes(options);
 				if (hasLateAdditions(options)) {
 					console.warn(
 						'[modern-monaco-svelte] Monaco is already initialized; additional init options are ignored. ' +
-							'Register all themes/langs/lsp options before the first editor mounts, e.g. via preloadMonaco().'
+							`Register all ${loadsLateThemes ? '' : 'themes/'}langs/lsp options before the first editor mounts, e.g. via preloadMonaco().`
 					);
 				}
 			} else {
@@ -300,6 +318,7 @@ function createInitSingleton<T>(
 			committedVariant = variant;
 			promise = (async () => {
 				const mod = await variant.load();
+				loaded = mod;
 				const baseOptions = applyVariantBaseOptions ? variant.baseOptions : undefined;
 				const merged = mergeInitOptions(baseOptions ? [...pending, baseOptions] : pending);
 				pending = [];
@@ -327,7 +346,21 @@ function createInitSingleton<T>(
 				throw error;
 			});
 		}
-		return promise;
+		if (late.length === 0) return promise;
+		return promise.then(async (result) => {
+			await Promise.all(
+				late.map(async (theme) => {
+					try {
+						await loaded!.loadTheme(theme);
+						applied!.themes.add(inputKey(theme));
+					} catch (error) {
+						// not rethrown: a missing theme must not keep an editor from mounting
+						console.error('[modern-monaco-svelte] failed to load theme:', theme, error);
+					}
+				})
+			);
+			return result;
+		});
 	};
 }
 
@@ -342,7 +375,8 @@ const runInit = createInitSingleton<Monaco>(
 		handlesLateWorkspace: true,
 		// only init mode injects the base theme pair (and only for whichever
 		// variant wins) — lazy mode loads themes per element, none injected there
-		applyVariantBaseOptions: true
+		applyVariantBaseOptions: true,
+		loadsLateThemes: true
 	}
 );
 
@@ -354,11 +388,13 @@ const runLazy = createInitSingleton<void>((mod, merged) => {
  * Loads and initializes modern-monaco's `init()` mode exactly once per page.
  *
  * modern-monaco's `init()` is a global singleton: themes, langs, and LSP
- * config apply page-wide, and `monaco.editor.setTheme()` can only switch to
- * themes that were registered at init time.
+ * config apply page-wide. Langs and LSP config are fixed by the first init;
+ * themes can be added at any time — a later call with new `themes` loads them
+ * (without activating) and resolves once `monaco.editor.setTheme()` can use
+ * them. A theme that fails to load is logged, not thrown.
  *
- * Call this early (e.g. in a root layout) to warm up the editor and to
- * register every theme your app switches between.
+ * Call this early (e.g. in a root layout) to warm up the editor, register
+ * langs, and preload the themes your app switches between.
  *
  * Shares its engine and theme/syntax registries with {@link preloadMonacoCore}
  * — see that function's docs. Don't call both on the same page/SPA session.

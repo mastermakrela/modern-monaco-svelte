@@ -48,8 +48,7 @@
 		readOnly?: boolean;
 		/**
 		 * Active theme (reactive). When omitted, follows the system's
-		 * `prefers-color-scheme` using `themeLight`/`themeDark` (live). Switching
-		 * only works between themes registered at init time.
+		 * `prefers-color-scheme` using `themeLight`/`themeDark` (live).
 		 */
 		theme?: string;
 		/** Theme used when the system prefers light (no explicit `theme`). */
@@ -61,7 +60,7 @@
 		 * own source instead of `prefers-color-scheme`. Ignored when `theme` is set.
 		 */
 		dark?: boolean;
-		/** Additional themes to register at init so `theme` can switch to them later. */
+		/** Themes to preload, so the first switch to them needs no fetch. */
 		themes?: string[];
 		/** Monaco `IStandaloneDiffEditorConstructionOptions` passed to `createDiffEditor`. */
 		options?: DiffEditorOptions;
@@ -143,8 +142,10 @@
 			if (workspace) attachWorkspace(workspace, m);
 			monaco = m;
 
+			// not a create() option: that falls back to `vs` if the theme failed to load
+			m.editor.setTheme(resolvedTheme);
+
 			const created = m.editor.createDiffEditor(container, {
-				theme: resolvedTheme,
 				automaticLayout: true,
 				readOnly,
 				// the original (left) is the "before" — never editable
@@ -253,7 +254,16 @@
 
 	// Reactive theme switching (explicit prop or live prefers-color-scheme).
 	$effect(() => {
-		if (monaco && resolvedTheme) monaco.editor.setTheme(resolvedTheme);
+		const next = resolvedTheme;
+		if (!monaco || !next) return;
+		// a slow load must not override a newer theme
+		let stale = false;
+		void preloadMonaco({ themes: [next] }).then((m) => {
+			if (!stale) m.editor.setTheme(next);
+		});
+		return () => {
+			stale = true;
+		};
 	});
 
 	// Reactive read-only toggle.
