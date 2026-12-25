@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { MonacoEditor, WorkspaceState, type MonacoCodeEditor } from 'modern-monaco-svelte';
 	import { Workspace } from 'modern-monaco';
-	import { ui } from '$lib/ui.svelte.js';
+	import { ui } from '#lib/ui.svelte.js';
 
 	// Monaco's quick-input service (behind showInputBox/showQuickPick) needs a
 	// focused editor; clicking a page button steals focus, so refocus first.
@@ -171,8 +171,7 @@
 					{#each explorer.files as path (path)}
 						<div class="file-row">
 							<button
-								class="file-open"
-								class:active={path === explorer.current}
+								class={['file-open', { active: path === explorer.current }]}
 								onclick={() => explorer.open(path)}
 							>
 								{path}
@@ -212,7 +211,7 @@
 					<ol class="trail">
 						{#each historyTrail as path, index (index)}
 							<li>
-								<button class:active={index === historyIndex} onclick={() => goToTrailEntry(index)}>
+								<button class={{ active: index === historyIndex }} onclick={() => goToTrailEntry(index)}>
 									{path}
 								</button>
 							</li>
@@ -254,6 +253,12 @@
 		display: grid;
 		grid-template-columns: 16rem 1fr;
 		gap: 1rem;
+	}
+
+	@media (max-width: 40rem) {
+		.layout {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 
 	aside {

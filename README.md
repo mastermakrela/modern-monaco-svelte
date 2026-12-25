@@ -17,6 +17,22 @@ bun add modern-monaco-svelte modern-monaco
 
 `modern-monaco` is a peer dependency. No vite/bundler configuration is needed — editor modules, grammars, and themes load from [esm.sh](https://esm.sh) at runtime (configurable via the `cdn` init option).
 
+### TypeScript IntelliSense
+
+modern-monaco currently asks esm.sh for the newest TypeScript, and TypeScript 7 does not run in browsers ([modern-monaco#73](https://github.com/esm-dev/modern-monaco/issues/73)). Highlighting is unaffected, but completions and type errors for TypeScript and JavaScript stay off until you pin TypeScript 6 in your `app.html`, before `%sveltekit.head%` (use your installed modern-monaco version):
+
+```html
+<script type="importmap">
+	{
+		"imports": {
+			"modern-monaco/lsp": "https://esm.sh/modern-monaco@0.5.0/lsp?deps=typescript@6.0.3"
+		}
+	}
+</script>
+```
+
+This covers files opened from a `workspace`. Editors that only get a `value` have no file name for TypeScript to work with, so they stay without completions and type errors and log `Could not find source file` instead.
+
 ## Markdown editor (the drop-in)
 
 ```svelte
@@ -163,6 +179,34 @@ export const load = async ({ request }) => ({
 <LazyMonacoEditor html={data.editorHtml} class="h-96" />
 ```
 
+To pre-render in the visitor's light or dark theme, ask the browser for its preference in a `handle` hook and pick the theme with `resolveServerColorScheme`:
+
+```ts
+// hooks.server.ts
+export const handle = async ({ event, resolve }) => {
+	const response = await resolve(event);
+	response.headers.set('Accept-CH', 'Sec-CH-Prefers-Color-Scheme');
+	response.headers.set('Critical-CH', 'Sec-CH-Prefers-Color-Scheme');
+	response.headers.append('Vary', 'Sec-CH-Prefers-Color-Scheme');
+	return response;
+};
+```
+
+```ts
+// +page.server.ts
+import { DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME } from 'modern-monaco-svelte';
+import { renderMarkdownEditor, resolveServerColorScheme } from 'modern-monaco-svelte/ssr';
+
+export const load = async ({ request }) => ({
+	editorHtml: await renderMarkdownEditor('# Pre-rendered\n', {
+		theme: resolveServerColorScheme(request) === 'light' ? DEFAULT_LIGHT_THEME : DEFAULT_DARK_THEME,
+		userAgent: request.headers.get('user-agent') ?? undefined
+	})
+});
+```
+
+Browsers without that client hint (Firefox, Safari) fall back to a `color-scheme` cookie (`light`/`dark`) if your app sets one.
+
 Lazy mode exposes no editor instance (upstream limitation): no `bind:value` or runtime theme switching — use `MonacoEditor` when you need those. With a `workspace`, content changes can be observed via the `onchange` prop.
 
 ## Demos
@@ -174,6 +218,8 @@ cd modern-monaco-svelte && bun install && bun run dev
 
 - `/` — markdown editor with explicit theme toggle
 - `/workspace` — multi-file explorer, history navigation
+- `/workspace-rows` — a workspace backed by an array of rows
+- `/core` — the slim `modern-monaco/core` entry
 - `/lazy` — SSR + hydration and client-side lazy mode
 
 ## License

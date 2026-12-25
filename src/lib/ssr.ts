@@ -19,9 +19,8 @@ const COLOR_SCHEME_COOKIE = 'color-scheme';
  * picking `options.theme` before pre-rendering — see the recipe on
  * {@link renderEditor}.
  *
- * Reads the `Sec-CH-Prefers-Color-Scheme` request header (only sent once the
- * `handle` hook in `src/hooks.server.ts` has advertised it via `Accept-CH` on
- * a prior response), falling back to a `color-scheme` cookie for browsers
+ * Reads the `Sec-CH-Prefers-Color-Scheme` request header (only sent once a
+ * `handle` hook has advertised it via `Accept-CH` on a prior response), falling back to a `color-scheme` cookie for browsers
  * and proxies that strip client hints. Returns `undefined` when neither is
  * present — e.g. the very first request in a session, before either exists.
  *
@@ -54,7 +53,7 @@ export function resolveServerColorScheme(request: Request): 'light' | 'dark' | u
  * font metrics.
  *
  * To render with the client's real theme instead of guessing one:
- * 1. Add the `handle` hook from `src/hooks.server.ts` (opts into the
+ * 1. Add the `handle` hook from the README's SSR section (opts into the
  *    `Sec-CH-Prefers-Color-Scheme` client hint).
  * 2. Call {@link resolveServerColorScheme} with the request in your `load`.
  * 3. Pick `options.theme` from the result (falling back to a default when
@@ -65,11 +64,26 @@ export function resolveServerColorScheme(request: Request): 'light' | 'dark' | u
  *
  * const scheme = resolveServerColorScheme(request);
  * const theme = scheme === 'light' ? DEFAULT_LIGHT_THEME : DEFAULT_DARK_THEME;
- * const html = await renderEditor(code, { theme });
+ * const html = await renderEditor(code, {
+ *   language: 'typescript',
+ *   theme,
+ *   userAgent: request.headers.get('user-agent') ?? undefined
+ * });
  * ```
  */
-export function renderEditor(input: RenderInput, options: RenderOptions = {}): Promise<string> {
-	return renderToWebComponent(input, options);
+export async function renderEditor(
+	input: RenderInput,
+	options: RenderOptions = {}
+): Promise<string> {
+	// modern-monaco rejects a missing user agent, and not every client sends one
+	const html = await renderToWebComponent(input, {
+		...options,
+		userAgent: options.userAgent || 'unknown'
+	});
+	if (options.language || typeof input !== 'string') return html;
+	// The client drops embedded code that names no language. Only the client gets
+	// to see `plaintext`: before 0.5, modern-monaco's server render rejects it.
+	return html.replace('}]</script>', ',"language":"plaintext"}]</script>');
 }
 
 /**
@@ -80,7 +94,7 @@ export function renderMarkdownEditor(
 	input: RenderInput,
 	options: RenderOptions = {}
 ): Promise<string> {
-	return renderToWebComponent(input, {
+	return renderEditor(input, {
 		language: 'markdown',
 		...markdownEditorDefaults,
 		...options

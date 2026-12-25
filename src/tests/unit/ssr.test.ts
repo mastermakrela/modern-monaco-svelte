@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { resolveServerColorScheme } from '../../lib/ssr.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderEditor, resolveServerColorScheme } from '../../lib/ssr.js';
 
 function request(headers: Record<string, string> = {}): Request {
 	return new Request('http://localhost/', { headers });
@@ -48,5 +48,23 @@ describe('resolveServerColorScheme', () => {
 			undefined
 		);
 		expect(resolveServerColorScheme(request({ cookie: 'color-scheme=sepia' }))).toBeUndefined();
+	});
+});
+
+describe('renderEditor', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('names a language for bare code, which the client would otherwise drop', async () => {
+		// the grammar would come from esm.sh, which can take longer than the test may
+		vi.stubGlobal('fetch', async () =>
+			Response.json({ name: 'javascript', scopeName: 'source.js', patterns: [] })
+		);
+		expect(await renderEditor('hello')).toContain('"language":"plaintext"');
+		expect(await renderEditor('let a', { language: 'javascript' })).toContain(
+			'"language":"javascript"'
+		);
+		expect(await renderEditor({ filename: 'a.js', code: 'let a' })).not.toContain('"language"');
 	});
 });

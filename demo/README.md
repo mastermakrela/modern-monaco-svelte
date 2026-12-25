@@ -2,20 +2,12 @@
 
 A small SvelteKit app showcasing the library, built as a fully static site for GitHub Pages.
 
-- `/` — markdown editor + generic code editor
-- `/diff` — diff editor (read-only/editable, side-by-side/inline)
-- `/workspace` — multi-file workspace with a file explorer and history
+The pages are listed in [`src/lib/nav.ts`](./src/lib/nav.ts).
 
-It depends on the library in the parent directory via `"modern-monaco-svelte": "file:.."`, which resolves to the built `dist/`. Build the library first (from the repo root):
+`modern-monaco-svelte` is a Vite alias for the library source in `../src/lib`, so there is no library build step and edits there show up live. The library's own dependencies must be installed, because its `tsconfig.json` applies to those files:
 
 ```sh
-bun install
-bun run prepack   # builds dist/
-```
-
-Then run the demo:
-
-```sh
+bun install       # in the repo root
 cd demo
 bun install
 bun run dev       # http://localhost:5173
@@ -33,4 +25,4 @@ For GitHub Pages the site is served from a sub-path, so set the base path at bui
 BASE_PATH=/modern-monaco-svelte bun run build
 ```
 
-The `.github/workflows/deploy-demo.yml` workflow does this automatically on pushes to `main` (build the library → build the demo with `BASE_PATH` → deploy to Pages). Enable it under **Settings → Pages → Source: GitHub Actions** in the repository.
+The `.github/workflows/deploy-demo.yml` workflow does this automatically on pushes to `main` (build the demo with `BASE_PATH` → deploy to Pages). Enable it under **Settings → Pages → Source: GitHub Actions** in the repository.

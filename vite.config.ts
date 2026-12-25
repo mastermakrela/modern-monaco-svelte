@@ -1,13 +1,28 @@
+import adapter from '@sveltejs/adapter-auto';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
+import { renderMarkdownEditor } from './src/lib/ssr.js';
 
 export default defineConfig({
-	plugins: [sveltekit()],
+	plugins: [
+		sveltekit({
+			compilerOptions: {
+				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
+				runes: ({ filename }) =>
+					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
+			},
+
+			// adapter-auto only supports some environments, see https://svelte.dev/docs/kit/adapter-auto for a list.
+			// If your environment is not supported, or you settled on a specific environment, switch out the adapter.
+			// See https://svelte.dev/docs/kit/adapters for more information about adapters.
+			adapter: adapter()
+		})
+	],
 	optimizeDeps: {
 		// pre-bundle upfront so a mid-session discovery doesn't invalidate
 		// module URLs (breaks vitest browser iframes; slows first dev load)
-		include: ['modern-monaco', 'modern-monaco/ssr']
+		include: ['modern-monaco']
 	},
 	test: {
 		onUnhandledError(error: { name?: string; message?: string; stack?: string }) {
@@ -22,7 +37,6 @@ export default defineConfig({
 		},
 		projects: [
 			{
-				extends: './vite.config.ts',
 				test: {
 					name: 'unit',
 					environment: 'node',
@@ -30,7 +44,6 @@ export default defineConfig({
 				}
 			},
 			{
-				extends: './vite.config.ts',
 				test: {
 					name: 'browser',
 					include: ['src/tests/browser/**/*.test.ts'],
@@ -39,6 +52,11 @@ export default defineConfig({
 					browser: {
 						enabled: true,
 						provider: playwright(),
+						// modern-monaco/ssr only runs on a server, so tests render through node
+						commands: {
+							renderMarkdownEditor: (_context, ...args: Parameters<typeof renderMarkdownEditor>) =>
+								renderMarkdownEditor(...args)
+						},
 						instances: [{ browser: 'chromium' }]
 					}
 				}

@@ -19,7 +19,7 @@ describe('MonacoEditor with a workspace mounted after init', () => {
 			entryFile: 'late.md'
 		});
 
-		const screen = render(WorkspaceHost, { workspace });
+		const screen = await render(WorkspaceHost, { workspace });
 		const host = screen.component as unknown as {
 			getEditor(): MonacoCodeEditor | undefined;
 			getValue(): string;

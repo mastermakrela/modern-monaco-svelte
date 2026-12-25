@@ -1,7 +1,9 @@
+import { Workspace } from 'modern-monaco';
 import { describe, expect, it, vi } from 'vitest';
 import { preloadMonaco } from '../../lib/monaco.js';
-import type { MonacoDiffEditorInstance } from '../../lib/types.js';
+import type { MonacoCodeEditor, MonacoDiffEditorInstance } from '../../lib/types.js';
 import DiffHost from './fixtures/DiffHost.svelte';
+import WorkspaceHost from './fixtures/WorkspaceHost.svelte';
 import { render } from 'vitest-browser-svelte';
 
 // init is page-global — register every theme used in this file up front.
@@ -12,11 +14,12 @@ interface DiffHostApi {
 	setModified(next: string): void;
 	setOriginal(next: string): void;
 	getEditor(): MonacoDiffEditorInstance | undefined;
+	setLanguage(next: string): void;
 	setReadOnly(next: boolean): void;
 }
 
-function renderHost(props: Record<string, unknown> = {}) {
-	const screen = render(DiffHost, props);
+async function renderHost(props: Record<string, unknown> = {}) {
+	const screen = await render(DiffHost, props);
 	return { screen, host: screen.component as unknown as DiffHostApi };
 }
 
@@ -33,7 +36,7 @@ async function waitForEditor(host: DiffHostApi): Promise<MonacoDiffEditorInstanc
 
 describe('MonacoDiffEditor', () => {
 	it('creates a diff editor with both sides populated', async () => {
-		const { host } = renderHost({ original: 'line one', modified: 'line two' });
+		const { host } = await renderHost({ original: 'line one', modified: 'line two' });
 		const editor = await waitForEditor(host);
 
 		expect(editor.getModel()?.original.getValue()).toBe('line one');
@@ -42,7 +45,7 @@ describe('MonacoDiffEditor', () => {
 	});
 
 	it('applies external changes to each side', async () => {
-		const { host } = renderHost({ original: 'a', modified: 'b' });
+		const { host } = await renderHost({ original: 'a', modified: 'b' });
 		const editor = await waitForEditor(host);
 
 		host.setOriginal('a2');
@@ -55,7 +58,7 @@ describe('MonacoDiffEditor', () => {
 	});
 
 	it('keeps the modified side read-only by default', async () => {
-		const { host } = renderHost({ original: 'x', modified: 'y' });
+		const { host } = await renderHost({ original: 'x', modified: 'y' });
 		const editor = await waitForEditor(host);
 
 		// typing is rejected while read-only (the default)
@@ -65,7 +68,7 @@ describe('MonacoDiffEditor', () => {
 	});
 
 	it('propagates edits to the bound modified value when editable', async () => {
-		const { host } = renderHost({ original: 'orig', modified: 'world', readOnly: false });
+		const { host } = await renderHost({ original: 'orig', modified: 'world', readOnly: false });
 		const editor = await waitForEditor(host);
 
 		const modifiedEditor = editor.getModifiedEditor();
@@ -80,7 +83,7 @@ describe('MonacoDiffEditor', () => {
 
 	it('calls onready with the diff editor and monaco namespace', async () => {
 		const onready = vi.fn();
-		const { host } = renderHost({ original: '', modified: '', onready });
+		const { host } = await renderHost({ original: '', modified: '', onready });
 		const editor = await waitForEditor(host);
 
 		expect(onready).toHaveBeenCalledTimes(1);
@@ -89,8 +92,8 @@ describe('MonacoDiffEditor', () => {
 	});
 
 	it('supports multiple diff editors on one page (unique model URIs)', async () => {
-		const a = renderHost({ original: 'a-orig', modified: 'a-mod' });
-		const b = renderHost({ original: 'b-orig', modified: 'b-mod' });
+		const a = await renderHost({ original: 'a-orig', modified: 'a-mod' });
+		const b = await renderHost({ original: 'b-orig', modified: 'b-mod' });
 		const editorA = await waitForEditor(a.host);
 		const editorB = await waitForEditor(b.host);
 
@@ -100,11 +103,71 @@ describe('MonacoDiffEditor', () => {
 		expect(editorB.getModel()?.modified.getValue()).toBe('b-mod');
 	});
 
+	it('swaps the language without disposing models still in use', async () => {
+		const { host } = await renderHost({ original: 'a', modified: 'b' });
+		const editor = await waitForEditor(host);
+		// monaco reports a model disposed under a live diff editor as an uncaught error
+		const errors: string[] = [];
+		const onError = (event: ErrorEvent) => errors.push(event.message);
+		window.addEventListener('error', onError);
+
+		host.setLanguage('python');
+		await vi.waitFor(() => expect(editor.getModel()?.modified.getLanguageId()).toBe('python'));
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		window.removeEventListener('error', onError);
+
+		expect(errors).toEqual([]);
+		expect(editor.getModel()?.original.getValue()).toBe('a');
+	});
+
+	it('diffs workspace files without touching other editors on the page', async () => {
+		const workspace = new Workspace({
+			name: `test-diff-${crypto.randomUUID()}`,
+			initialFiles: { 'open.md': 'open', 'before.md': 'before', 'after.md': 'after' },
+			entryFile: 'open.md'
+		});
+		const other = await render(WorkspaceHost, { workspace, options: { readOnly: true } });
+		const otherHost = other.component as unknown as { getEditor(): MonacoCodeEditor | undefined };
+		await vi.waitFor(() => expect(otherHost.getEditor()?.getValue()).toBe('open'), {
+			timeout: 25_000
+		});
+
+		const { host } = await renderHost({
+			workspace,
+			originalFile: 'before.md',
+			modifiedFile: 'after.md'
+		});
+		const editor = await waitForEditor(host);
+
+		expect(editor.getModel()?.original.getValue()).toBe('before');
+		expect(editor.getModel()?.modified.getValue()).toBe('after');
+		expect(host.getModified()).toBe('after');
+		expect(otherHost.getEditor()?.getValue()).toBe('open');
+		expect(otherHost.getEditor()?.getRawOptions().readOnly).toBe(true);
+	});
+
+	it('opens workspace files when it is the only editor on the page', async () => {
+		const workspace = new Workspace({
+			name: `test-diff-${crypto.randomUUID()}`,
+			initialFiles: { 'before.md': 'before', 'after.md': 'after' }
+		});
+		const { host } = await renderHost({
+			workspace,
+			originalFile: 'before.md',
+			modifiedFile: 'after.md'
+		});
+		const editor = await waitForEditor(host);
+
+		expect(editor.getModel()?.original.getValue()).toBe('before');
+		editor.getModifiedEditor().trigger('test', 'type', { text: 'x' });
+		expect(host.getModified()).toBe('after');
+	});
+
 	it('cleans up the editor on unmount', async () => {
-		const { screen, host } = renderHost({ original: 'bye', modified: 'bye' });
+		const { screen, host } = await renderHost({ original: 'bye', modified: 'bye' });
 		await waitForEditor(host);
 
-		screen.unmount();
+		await screen.unmount();
 
 		expect(document.querySelector('.monaco-diff-editor')).toBeNull();
 	});

@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { MonacoEditor, WorkspaceState } from 'modern-monaco-svelte';
 	import { Workspace } from 'modern-monaco';
 	import type { EditorOptions } from 'modern-monaco-svelte';
-	import { ui } from '$lib/ui.svelte.js';
+	import { ui } from '#lib/ui.svelte.js';
 
 	// Distinct IndexedDB name from every other demo workspace.
 	const workspace = browser
@@ -50,7 +50,7 @@ export function createUser(id: string, name: string, email: string): UserRecord 
 	return { id, name, email };
 }
 `,
-					'src/format.ts': `import type { UserRecord } from './user.js';
+					'src/format.ts': `import type { UserRecord } from './user.ts';
 
 export interface FormatOptions {
 	uppercase?: boolean;
@@ -71,8 +71,8 @@ export function formatUser(
 	return \`\${pad}\${name}\${email} (\${locale})\`;
 }
 `,
-					'src/main.ts': `import { createUser } from './user.js';
-import { formatUser } from './format.js';
+					'src/main.ts': `import { createUser } from './user.ts';
+import { formatUser } from './format.ts';
 
 // Try it:
 // 1. Delete the closing ")" on the createUser(...) call below and retype
@@ -135,10 +135,10 @@ console.log(line);
 
 	<div class="modifier-toggle">
 		<span>Extra cursor click:</span>
-		<button class:active={modifier === 'alt'} onclick={() => (modifier = 'alt')}>
+		<button class={{ active: modifier === 'alt' }} onclick={() => (modifier = 'alt')}>
 			Alt-click (default)
 		</button>
-		<button class:active={modifier === 'ctrlCmd'} onclick={() => (modifier = 'ctrlCmd')}>
+		<button class={{ active: modifier === 'ctrlCmd' }} onclick={() => (modifier = 'ctrlCmd')}>
 			Cmd/Ctrl-click
 		</button>
 	</div>
@@ -148,7 +148,7 @@ console.log(line);
 			<aside>
 				<nav>
 					{#each explorer.files as path (path)}
-						<button class:active={path === explorer.current} onclick={() => explorer.open(path)}>
+						<button class={{ active: path === explorer.current }} onclick={() => explorer.open(path)}>
 							{path}
 						</button>
 					{/each}

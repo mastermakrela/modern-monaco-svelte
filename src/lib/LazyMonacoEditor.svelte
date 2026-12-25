@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { Workspace } from 'modern-monaco';
-	import { lazyOptionsScript } from './lazy-options.js';
+	import { lazyOptionsScript, serializeLazyOptions } from './lazy-options.js';
 	import { ensureLazyEditor } from './monaco.js';
 	import { DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, resolveTheme } from './theme.svelte.js';
 	import type { EditorOptions, InitOptions } from './types.js';
@@ -23,7 +23,7 @@
 		 * in) the workspace; without it the name just determines the language.
 		 */
 		filename?: string;
-		/** Language id (ignored when `filename` implies one). */
+		/** Language id (defaults to what `filename` implies, else plain text). */
 		language?: string;
 		/**
 		 * Theme for this editor. When omitted, the system's
@@ -74,16 +74,28 @@
 
 	const resolvedTheme = $derived(resolveTheme(theme, themeLight, themeDark));
 
-	const scriptHtml = $derived(
-		lazyOptionsScript(filename ? { filename, code: value } : value, {
-			...(language ? { language } : {}),
-			theme: resolvedTheme,
-			...options
-		})
-	);
+	// the element leaves the editor empty when nothing names a language
+	const resolvedLanguage = $derived(language ?? (filename || workspace ? undefined : 'plaintext'));
+	const lazyInput = $derived(filename ? { filename, code: value } : value);
+	const lazyOptions = $derived({
+		...(resolvedLanguage ? { language: resolvedLanguage } : {}),
+		theme: resolvedTheme,
+		...options
+	});
+
+	let container: HTMLDivElement;
 
 	onMount(() => {
-		void ensureLazyEditor({ ...(workspace ? { workspace } : {}), ...init });
+		// hydration keeps the server's script, which had to guess the color scheme
+		const script = html ? null : container.querySelector('script.monaco-editor-options');
+		if (script) script.textContent = serializeLazyOptions(lazyInput, lazyOptions);
+
+		void ensureLazyEditor({
+			...(workspace ? { workspace } : {}),
+			...init,
+			// the element only registers the first editor's theme with monaco
+			themes: [...(html ? [] : [resolvedTheme]), ...(init?.themes ?? [])]
+		});
 
 		if (workspace && onchange) {
 			const target = filename ?? workspace.entryFile;
@@ -98,14 +110,15 @@
 	});
 </script>
 
-<div class={`mms-lazy ${className}`.trim()}>
+<div class={`mms-lazy ${className}`.trim()} bind:this={container}>
 	{#if html}
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- trusted server-rendered editor markup -->
 		{@html html}
 	{:else}
 		<monaco-editor>
+			<!-- svelte-ignore hydration_html_changed (onMount puts in the client's theme) -->
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -- JSON is escaped by lazyOptionsScript -->
-			{@html scriptHtml}
+			{@html lazyOptionsScript(lazyInput, lazyOptions)}
 		</monaco-editor>
 	{/if}
 </div>

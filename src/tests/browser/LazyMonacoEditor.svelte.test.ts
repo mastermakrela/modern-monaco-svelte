@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
+import { commands } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import LazyMonacoEditor from '../../lib/LazyMonacoEditor.svelte';
-import { renderMarkdownEditor } from '../../lib/ssr.js';
+import type { renderMarkdownEditor } from '../../lib/ssr.js';
+
+declare module 'vitest/browser' {
+	interface BrowserCommands {
+		renderMarkdownEditor: typeof renderMarkdownEditor;
+	}
+}
 
 function editorText(): string {
 	// monaco renders spaces as NBSP in view lines
@@ -22,7 +29,7 @@ async function waitForLiveEditor(timeout = 25_000): Promise<void> {
 
 describe('LazyMonacoEditor', () => {
 	it('renders a live editor from embedded code', async () => {
-		render(LazyMonacoEditor, {
+		await render(LazyMonacoEditor, {
 			value: '# hello lazy',
 			language: 'markdown',
 			class: 'lazy-host'
@@ -38,13 +45,20 @@ describe('LazyMonacoEditor', () => {
 		});
 	});
 
+	it('shows the value without a language or filename', async () => {
+		await render(LazyMonacoEditor, { value: 'plain-content' });
+
+		await waitForLiveEditor();
+		await vi.waitFor(() => expect(editorText()).toContain('plain-content'));
+	});
+
 	it('hydrates server-rendered HTML with a zero-flash prerender', async () => {
-		const html = await renderMarkdownEditor('# prerendered content', {
+		const html = await commands.renderMarkdownEditor('# prerendered content', {
 			userAgent: navigator.userAgent
 		});
 		expect(html.startsWith('<monaco-editor>')).toBe(true);
 
-		render(LazyMonacoEditor, { html });
+		await render(LazyMonacoEditor, { html });
 
 		// the Shiki prerender is visible immediately, before the editor loads
 		const prerender = document.querySelector('.monaco-editor-prerender');

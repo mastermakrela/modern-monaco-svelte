@@ -1,7 +1,13 @@
 <script lang="ts">
 	import type { Workspace } from 'modern-monaco';
 	import { onMount, type Snippet } from 'svelte';
-	import { attachWorkspace, preloadMonaco } from './monaco.js';
+	import {
+		applyExternalValue,
+		attachWorkspace,
+		editorInitOptions,
+		openWorkspaceFile,
+		preloadMonaco
+	} from './monaco.js';
 	import { DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, resolveTheme } from './theme.svelte.js';
 	import { workspacePath } from './workspace.svelte.js';
 	import type { EditorOptions, InitOptions, Monaco, MonacoCodeEditor } from './types.js';
@@ -107,18 +113,9 @@
 		const disposables: { dispose(): void }[] = [];
 
 		(async () => {
-			const initOptions: InitOptions = { ...init };
-			// without an explicit theme, register the light/dark pair so the
-			// editor can follow prefers-color-scheme changes
-			const allThemes = [
-				...(theme ? [theme] : [themeLight, themeDark]),
-				...themes,
-				...(init?.themes ?? [])
-			];
-			if (allThemes.length > 0) initOptions.themes = allThemes;
-			if (workspace) initOptions.workspace = workspace;
-
-			const m = await preloadMonaco(initOptions);
+			const m = await preloadMonaco(
+				editorInitOptions({ theme, themeLight, themeDark, themes, init, workspace })
+			);
 			if (disposed || !container) return;
 			// wires the workspace even when init already ran without it
 			// (e.g. this editor mounted after SPA navigation)
@@ -158,6 +155,10 @@
 					const next = created.getValue();
 					if (next !== value) {
 						value = next;
+					}
+					// modern-monaco makes the editor writable right after it swaps in a file
+					if (workspace && options.readOnly) {
+						queueMicrotask(() => created.updateOptions({ readOnly: options.readOnly }));
 					}
 				})
 			);
@@ -210,30 +211,13 @@
 			if (state) void ws.viewState.save(previous.uri.toString(), state);
 		}
 
-		// sets the model on this editor and restores its view state;
-		// retry briefly on not-found — a freshly constructed workspace seeds
-		// `initialFiles` into IndexedDB asynchronously
-		for (let attempt = 0; ; attempt++) {
-			try {
-				await ws.openTextDocument(path, undefined, ed);
-				break;
-			} catch (error) {
-				if (attempt >= 4 || !isNotFound(error)) throw error;
-				await new Promise((resolve) => setTimeout(resolve, 150));
-				if (disposed || file !== path) return;
-			}
-		}
+		// sets the model on this editor and restores its view state
+		const model = await openWorkspaceFile(ws, path, ed, () => disposed || file !== path);
+		if (!model) return;
 
 		if (followHistory && !disposed && workspacePath(ws.history.state.current ?? '') !== path) {
 			ws.history.push(path);
 		}
-	}
-
-	function isNotFound(error: unknown): boolean {
-		return (
-			error instanceof Error &&
-			(error.constructor.name === 'NotFoundError' || error.message.includes('No such file'))
-		);
 	}
 
 	// Follow workspace history navigation (back/forward/push).
@@ -257,18 +241,6 @@
 			applyExternalValue(editor, next);
 		}
 	});
-
-	function applyExternalValue(ed: MonacoCodeEditor, next: string) {
-		const model = ed.getModel();
-		if (!model) return;
-		const viewState = ed.saveViewState();
-		// bracket the replacement in its own undo stop so the user can undo just
-		// the external change (and undo past it into their own edit history)
-		ed.pushUndoStop();
-		ed.executeEdits('external', [{ range: model.getFullModelRange(), text: next }]);
-		ed.pushUndoStop();
-		if (viewState) ed.restoreViewState(viewState);
-	}
 
 	// Reactive construction options applied live (e.g. toggling
 	// `readOnly` to use the editor as a syntax-highlighted code block).

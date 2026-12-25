@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { MonacoEditor, WorkspaceState } from 'modern-monaco-svelte';
 	import { Workspace } from 'modern-monaco';
-	import { ui } from '$lib/ui.svelte.js';
+	import { ui } from '#lib/ui.svelte.js';
 
 	interface DbRow {
 		uuid: string;
@@ -36,6 +36,7 @@
 	// Workspaces live in IndexedDB — client-only. Files persist across reloads;
 	// initialFiles only seed an empty workspace (a returning row's `content`
 	// may lag behind whatever was left in IndexedDB until you edit it).
+	// svelte-ignore state_referenced_locally
 	const workspace = browser
 		? new Workspace({
 				name: 'modern-monaco-svelte-demo-db-rows',
@@ -47,11 +48,13 @@
 
 	// What we last wrote per uuid, so re-applying identical JSON is a no-op —
 	// only actual creates/renames/deletes/edits touch the filesystem.
+	// svelte-ignore state_referenced_locally
 	let appliedByUuid = new Map(
 		rows.map((row) => [row.uuid, { path: row.name, content: row.content }])
 	);
 
 	let openValue = $state('');
+	// svelte-ignore state_referenced_locally
 	let jsonText = $state(JSON.stringify(rows, null, 2));
 	let jsonFocused = $state(false);
 	let jsonError: string | undefined = $state(undefined);
@@ -141,7 +144,7 @@
 			<aside>
 				<nav>
 					{#each explorer.files as path (path)}
-						<button class:active={path === explorer.current} onclick={() => explorer.open(path)}>
+						<button class={{ active: path === explorer.current }} onclick={() => explorer.open(path)}>
 							{path}
 						</button>
 					{/each}
@@ -203,6 +206,12 @@
 		display: grid;
 		grid-template-columns: 14rem 1fr;
 		gap: 1rem;
+	}
+
+	@media (max-width: 40rem) {
+		.layout {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 
 	aside {

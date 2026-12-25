@@ -13,7 +13,7 @@ const workspace = new Workspace({
 	initialFiles: {
 		'a.md': '# file a',
 		'b.md': '# file b',
-		'src/main.ts': 'console.log("main")'
+		'src/main.py': 'print("main")'
 	},
 	entryFile: 'a.md'
 });
@@ -25,8 +25,8 @@ interface WorkspaceHostApi {
 	getValue(): string;
 }
 
-function renderHost(props: Record<string, unknown> = {}) {
-	const screen = render(WorkspaceHost, { workspace, ...props });
+async function renderHost(props: Record<string, unknown> = {}) {
+	const screen = await render(WorkspaceHost, { workspace, ...props });
 	return { screen, host: screen.component as unknown as WorkspaceHostApi };
 }
 
@@ -43,7 +43,7 @@ async function waitForModel(host: WorkspaceHostApi): Promise<MonacoCodeEditor> {
 
 describe('MonacoEditor with a workspace', () => {
 	it('opens the entry file by default', async () => {
-		const { host } = renderHost();
+		const { host } = await renderHost();
 		const editor = await waitForModel(host);
 
 		expect(host.getFile()).toBe('a.md');
@@ -53,7 +53,7 @@ describe('MonacoEditor with a workspace', () => {
 	});
 
 	it('switches files reactively and keeps edits across switches', async () => {
-		const { host } = renderHost({ initialFile: 'a.md' });
+		const { host } = await renderHost({ initialFile: 'a.md' });
 		const editor = await waitForModel(host);
 
 		// edit file a
@@ -76,17 +76,44 @@ describe('MonacoEditor with a workspace', () => {
 		});
 	});
 
+	it('keeps options.readOnly across file switches', async () => {
+		const { host } = await renderHost({ initialFile: 'b.md', options: { readOnly: true } });
+		const editor = await waitForModel(host);
+		await vi.waitFor(() => expect(editor.getRawOptions().readOnly).toBe(true));
+
+		host.setFile('src/main.py');
+		await vi.waitFor(() => expect(editor.getValue()).toContain('main'));
+		await new Promise((resolve) => setTimeout(resolve, 100));
+
+		expect(editor.getRawOptions().readOnly).toBe(true);
+	});
+
+	it('shows the new content of a file that was removed and created again', async () => {
+		await workspace.fs.writeFile('again.md', 'first');
+		const { host } = await renderHost({ initialFile: 'again.md' });
+		const editor = await waitForModel(host);
+		expect(editor.getValue()).toBe('first');
+
+		host.setFile('b.md');
+		await vi.waitFor(() => expect(editor.getValue()).toBe('# file b'));
+		await workspace.fs.delete('again.md');
+		await workspace.fs.writeFile('again.md', 'second');
+
+		host.setFile('again.md');
+		await vi.waitFor(() => expect(editor.getValue()).toBe('second'));
+	});
+
 	it('derives the language from the open file', async () => {
-		const { host } = renderHost({ initialFile: 'src/main.ts' });
+		const { host } = await renderHost({ initialFile: 'src/main.py' });
 		const editor = await waitForModel(host);
 
 		await vi.waitFor(() => {
-			expect(editor.getModel()?.getLanguageId()).toBe('typescript');
+			expect(editor.getModel()?.getLanguageId()).toBe('python');
 		});
 	});
 
 	it('follows workspace history navigation', async () => {
-		const { host } = renderHost({ initialFile: 'a.md', followHistory: true });
+		const { host } = await renderHost({ initialFile: 'a.md', followHistory: true });
 		await waitForModel(host);
 
 		workspace.history.push('b.md');
@@ -110,7 +137,7 @@ describe('WorkspaceState', () => {
 		try {
 			await vi.waitFor(() => {
 				expect(state.files).toContain('a.md');
-				expect(state.files).toContain('src/main.ts');
+				expect(state.files).toContain('src/main.py');
 			});
 
 			state.open('b.md');

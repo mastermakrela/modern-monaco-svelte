@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { MonacoEditor, WorkspaceState } from 'modern-monaco-svelte';
 	import { Workspace } from 'modern-monaco';
-	import { ui } from '$lib/ui.svelte.js';
+	import { ui } from '#lib/ui.svelte.js';
 
 	// A distinct IndexedDB name so this page's workspace never collides with
 	// the plain `workspace` demo (or any other page that persists files).
@@ -54,8 +54,8 @@ export function circleArea(circle: Circle): number {
  * Try: put the cursor on \`distance\` below and press Shift+F12 — peek every
  * place it's called (including main.ts) without leaving this file.
  */
-import type { Point, Circle } from './geometry';
-import { distance } from './geometry';
+import type { Point, Circle } from './geometry.ts';
+import { distance } from './geometry.ts';
 
 /** A rectangle defined by two opposite corners. */
 export interface Rectangle {
@@ -88,9 +88,9 @@ export const unitCircle: Circle = { center: { x: 0, y: 0 }, radius: 1 };
  * main.ts — every LSP feature on this page is one keystroke away from here.
  * See the cheat sheet above the editor for the shortcuts.
  */
-import type { Point } from './geometry';
-import { distance, midpoint, circleArea } from './geometry';
-import { rectangleArea, rectangleDiagonal, rectangleSize, type Rectangle } from './shapes';
+import type { Point } from './geometry.ts';
+import { distance, midpoint, circleArea } from './geometry.ts';
+import { rectangleArea, rectangleDiagonal, rectangleSize, type Rectangle } from './shapes.ts';
 
 // \`circleArea\` above is imported but never called — put the cursor on it
 // and press Cmd/Ctrl+. (or click the lightbulb) for "Remove unused declaration".
@@ -164,7 +164,7 @@ describeCorner(room);
 			<aside>
 				<nav>
 					{#each explorer.files as path (path)}
-						<button class:active={path === explorer.current} onclick={() => explorer.open(path)}>
+						<button class={{ active: path === explorer.current }} onclick={() => explorer.open(path)}>
 							{path}
 						</button>
 					{/each}

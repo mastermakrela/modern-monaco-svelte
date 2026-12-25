@@ -5,6 +5,49 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `workspacePath()` is exported, as the 0.2.0 notes already announced.
+
+### Changed
+
+- The `svelte` peer range is now `^5.7.0` instead of `^5.0.0`: the library uses `MediaQuery` from `svelte/reactivity`, which Svelte added in 5.7.0, so it never ran on older versions.
+
+### Fixed
+
+**Workspaces**
+
+- `WorkspaceState.remove(dir, { recursive: true })` no longer deletes siblings whose name starts with the directory's name: removing `src` also took `src.config.ts` and `src-old/` with it. The same applied to `rename(…, { overwrite: true })` onto a directory, and renaming a file onto itself that way deleted it.
+- `WorkspaceState.rename()`/`remove()` of a directory now fix up `current` (and, for renames, the history) when the open file is inside it.
+- `WorkspaceState.files` no longer goes stale when files change while it is being read, or when a directory disappears halfway through.
+- `WorkspaceState.files` lists names with spaces or non-ASCII characters readably (`my notes.md` instead of `my%20notes.md`), matching `current`. `open()` accepts a leading slash.
+- A file that is removed and created again shows its new content instead of the removed one.
+- `options={{ readOnly: true }}` survives opening a workspace file.
+
+**Editors**
+
+- `MonacoDiffEditor` opens workspace files without taking over another editor on the page, works when it is the only editor, and waits for a workspace that is still seeding its `initialFiles`. Changing its language or files no longer raises "TextModel got disposed before DiffEditorWidget model got reset".
+- External `value` changes reach a read-only `MonacoEditor`.
+- `LazyMonacoEditor` and `renderEditor()` show code passed without a `language` or `filename` as plain text instead of an empty editor.
+- A server-rendered `LazyMonacoEditor` without `html` or `theme` follows the visitor's light/dark preference after hydration instead of always being dark.
+- Several `LazyMonacoEditor`s with different themes on one page no longer fall back to Monaco's plain built-in theme.
+- `renderEditor()`/`renderMarkdownEditor()` no longer throw for requests without a `User-Agent` header.
+
+**Markdown**
+
+- Formatting shortcuts, including Cmd/Ctrl+K, keep the right text selected across several lines, so a second press undoes them.
+- Cmd/Ctrl+I on `**bold**` text makes it bold italic instead of removing a bold marker.
+- Enter with a modifier key, a selection, or several cursors behaves as in any other editor instead of continuing the list.
+- Bold and italic styling appears as soon as a workspace file opens, and `* one * two` is no longer read as italic.
+
+**Initialization**
+
+- A failed initialization (e.g. a theme that could not be fetched) is retried by the next editor instead of breaking every editor until a reload, and a workspace passed to it is attached on the retry.
+- `init` options the wrapper does not know, such as modern-monaco 0.5's `highlighter` and `engine`, are passed on instead of dropped.
+- Mounting an editor again with the same custom theme or language objects no longer logs "Monaco is already initialized".
+
 ## [0.5.0] - 2026-07-17
 
 ### Added

@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { resolve } from '$app/paths';
-	import { MonacoEditor, WorkspaceState } from '$lib/index.js';
+	import { MonacoEditor, WorkspaceState } from '../../lib/index.js';
 	import { Workspace } from 'modern-monaco';
 
 	interface DbRow {
@@ -36,6 +36,7 @@
 	// Workspaces live in IndexedDB — client-only. Files persist across reloads;
 	// initialFiles only seed an empty workspace (a returning row's `content`
 	// may lag behind whatever was left in IndexedDB until you edit it).
+	// svelte-ignore state_referenced_locally
 	const workspace = browser
 		? new Workspace({
 				name: 'modern-monaco-svelte-demo-db-rows',
@@ -47,11 +48,13 @@
 
 	// What we last wrote per uuid, so re-applying identical JSON is a no-op —
 	// only actual creates/renames/deletes/edits touch the filesystem.
+	// svelte-ignore state_referenced_locally
 	let appliedByUuid = new Map(
 		rows.map((row) => [row.uuid, { path: row.name, content: row.content }])
 	);
 
 	let openValue = $state('');
+	// svelte-ignore state_referenced_locally
 	let jsonText = $state(JSON.stringify(rows, null, 2));
 	let jsonFocused = $state(false);
 	let jsonError: string | undefined = $state(undefined);
@@ -130,7 +133,7 @@
 <main>
 	<header>
 		<h1>Workspace from DB rows</h1>
-		<a href={resolve('/workspace')}>← workspace demo</a>
+		<a href={resolve('workspace')}>← workspace demo</a>
 	</header>
 
 	<p>
@@ -145,7 +148,10 @@
 			<aside>
 				<nav>
 					{#each explorer.files as path (path)}
-						<button class:active={path === explorer.current} onclick={() => explorer.open(path)}>
+						<button
+							class={{ active: path === explorer.current }}
+							onclick={() => explorer.open(path)}
+						>
 							{path}
 						</button>
 					{/each}
@@ -172,8 +178,7 @@
 					jsonFocused = false;
 					jsonText = JSON.stringify(rows, null, 2);
 				}}
-				spellcheck="false"
-			></textarea>
+				spellcheck="false"></textarea>
 			{#if jsonError}
 				<p class="error">{jsonError}</p>
 			{/if}

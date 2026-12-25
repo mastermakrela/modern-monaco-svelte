@@ -29,7 +29,7 @@ async function waitForSuggestRows(): Promise<HTMLElement[]> {
 
 describe('markdown completions', () => {
 	it('suggests and inserts a heading snippet on # via Enter', async () => {
-		const { host } = renderHost({ initial: '' });
+		const { host } = await renderHost({ initial: '' });
 		const editor = await waitForEditor(host);
 
 		await focusEditor();
@@ -44,7 +44,7 @@ describe('markdown completions', () => {
 	});
 
 	it('inserts the clicked heading level', async () => {
-		const { host } = renderHost({ initial: '' });
+		const { host } = await renderHost({ initial: '' });
 		const editor = await waitForEditor(host);
 
 		await focusEditor();

@@ -99,12 +99,11 @@
 		<div class="swatches">
 			{#each themes as theme, i (theme.id)}
 				<button
-					class="swatch"
-					class:active={i === index}
+					class={['swatch', { active: i === index }]}
 					aria-pressed={i === index}
 					onclick={() => select(i)}
 				>
-					<span class="dot" class:light={theme.kind === 'light'}></span>
+					<span class={['dot', { light: theme.kind === 'light' }]}></span>
 					{theme.label}
 				</button>
 			{/each}

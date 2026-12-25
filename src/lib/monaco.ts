@@ -1,6 +1,6 @@
 import type { Workspace } from 'modern-monaco';
 import { DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME } from './theme.svelte.js';
-import type { InitOptions, Monaco } from './types.js';
+import type { InitOptions, Monaco, MonacoCodeEditor } from './types.js';
 
 /**
  * Merges init options from multiple callers. `themes` and `langs` are
@@ -14,8 +14,8 @@ export function mergeInitOptions(list: InitOptions[]): InitOptions {
 	const seenThemes = new Set<string>();
 	const seenLangs = new Set<string>();
 
-	for (const options of list) {
-		for (const theme of options.themes ?? []) {
+	for (const { themes: nextThemes, langs: nextLangs, ...rest } of list) {
+		for (const theme of nextThemes ?? []) {
 			const key = stringKey(theme);
 			if (key !== null) {
 				if (seenThemes.has(key)) continue;
@@ -23,7 +23,7 @@ export function mergeInitOptions(list: InitOptions[]): InitOptions {
 			}
 			themes.push(theme);
 		}
-		for (const lang of options.langs ?? []) {
+		for (const lang of nextLangs ?? []) {
 			const key = stringKey(lang);
 			if (key !== null) {
 				if (seenLangs.has(key)) continue;
@@ -31,10 +31,7 @@ export function mergeInitOptions(list: InitOptions[]): InitOptions {
 			}
 			langs.push(lang);
 		}
-		if (options.defaultTheme !== undefined) merged.defaultTheme = options.defaultTheme;
-		if (options.cdn !== undefined) merged.cdn = options.cdn;
-		if (options.workspace !== undefined) merged.workspace = options.workspace;
-		if (options.lsp !== undefined) merged.lsp = options.lsp;
+		Object.assign(merged, definedEntries(rest));
 	}
 
 	if (themes.length > 0) merged.themes = themes;
@@ -46,10 +43,67 @@ function stringKey(input: unknown): string | null {
 	return typeof input === 'string' || input instanceof URL ? input.toString() : null;
 }
 
+function definedEntries(options: InitOptions): InitOptions {
+	return Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined));
+}
+
+/** What tells two theme/lang inputs apart: the name or URL, or the object itself. */
+function inputKey(input: unknown): unknown {
+	return stringKey(input) ?? input;
+}
+
 interface AppliedState {
-	themes: Set<string>;
-	langs: Set<string>;
+	themes: Set<unknown>;
+	langs: Set<unknown>;
 	options: InitOptions;
+}
+
+/**
+ * Init options for an init-mode editor: `init` plus the themes the editor can
+ * switch between (the explicit `theme`, or the light/dark pair when following
+ * prefers-color-scheme) and its workspace.
+ */
+export function editorInitOptions({
+	theme,
+	themeLight,
+	themeDark,
+	themes,
+	init,
+	workspace
+}: {
+	theme: string | undefined;
+	themeLight: string;
+	themeDark: string;
+	themes: string[];
+	init: InitOptions | undefined;
+	workspace: Workspace | undefined;
+}): InitOptions {
+	return {
+		...init,
+		themes: [...(theme ? [theme] : [themeLight, themeDark]), ...themes, ...(init?.themes ?? [])],
+		...(workspace ? { workspace } : {})
+	};
+}
+
+/**
+ * Pushes an externally changed value into the editor as an undoable edit, so
+ * the undo stack and cursor/scroll survive (unlike `setValue`, which resets
+ * the undo history and snaps the cursor to the top).
+ */
+export function applyExternalValue(editor: MonacoCodeEditor, next: string): void {
+	const model = editor.getModel();
+	if (!model) return;
+	const viewState = editor.saveViewState();
+	// bracket the replacement in its own undo stop so the user can undo just
+	// the external change (and undo past it into their own edit history)
+	editor.pushUndoStop();
+	const applied = editor.executeEdits('external', [
+		{ range: model.getFullModelRange(), text: next }
+	]);
+	// a read-only editor rejects edits, and has no undo history to keep
+	if (!applied) model.setValue(next);
+	editor.pushUndoStop();
+	if (viewState) editor.restoreViewState(viewState);
 }
 
 /** Workspaces already wired to a monaco instance (via init or attachWorkspace). */
@@ -70,12 +124,69 @@ export function attachWorkspace(workspace: Workspace, monaco: Monaco): void {
 	const candidate = workspace as unknown as { setupMonaco?: (monaco: Monaco) => void };
 	if (typeof candidate.setupMonaco === 'function') {
 		candidate.setupMonaco(monaco);
+		reloadRecreatedFiles(workspace, monaco);
 	} else {
 		console.error(
 			'[modern-monaco-svelte] Unable to attach the workspace after init: workspace.setupMonaco() is missing ' +
 				'(modern-monaco internals changed). Register the workspace before the first editor mounts via preloadMonaco({ workspace }).'
 		);
 	}
+}
+
+/**
+ * modern-monaco keeps the model of a removed file and only refreshes it on
+ * `modify`, so a file created again at that path would show (and then save)
+ * the removed content.
+ */
+function reloadRecreatedFiles(workspace: Workspace, monaco: Monaco): void {
+	workspace.fs.watch(
+		'/',
+		{ recursive: true },
+		async (
+			kind: 'create' | 'modify' | 'remove',
+			pathname: string,
+			_type?: number,
+			context?: { isModelContentChange?: boolean }
+		) => {
+			if (kind !== 'create' || context?.isModelContentChange) return;
+			const model = monaco.editor.getModel(monaco.Uri.parse(`file://${pathname}`));
+			if (!model) return;
+			const content = await workspace.fs.readTextFile(pathname);
+			if (!model.isDisposed() && model.getValue() !== content) model.setValue(content);
+		}
+	);
+}
+
+/** The part of an editor `workspace.openTextDocument()` touches. */
+type DocumentTarget = Pick<MonacoCodeEditor, 'setModel' | 'updateOptions' | 'restoreViewState'>;
+
+/**
+ * Opens a workspace file into `target`, retrying briefly on not-found — a
+ * freshly constructed workspace seeds `initialFiles` into IndexedDB
+ * asynchronously. Gives up quietly once `isStale` reports true.
+ */
+export async function openWorkspaceFile(
+	workspace: Workspace,
+	path: string,
+	target: DocumentTarget,
+	isStale: () => boolean
+): Promise<ReturnType<MonacoCodeEditor['getModel']>> {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			return await workspace.openTextDocument(path, undefined, target as MonacoCodeEditor);
+		} catch (error) {
+			if (attempt >= 4 || !isNotFound(error)) throw error;
+			await new Promise((resolve) => setTimeout(resolve, 150));
+			if (isStale()) return null;
+		}
+	}
+}
+
+function isNotFound(error: unknown): boolean {
+	return (
+		error instanceof Error &&
+		(error.constructor.name === 'NotFoundError' || error.message.includes('No such file'))
+	);
 }
 
 /**
@@ -124,9 +235,9 @@ const CORE_VARIANT: MonacoModuleVariant = {
  * variants, they're the same singleton reached two ways. So this singleton is
  * shared across both: whichever variant calls it first is the only one that
  * actually loads its module and runs `init()`/`lazy()`; a later call asking
- * for the other variant reuses that result and warns instead of loading a
- * second time, which would otherwise re-run `init()`/`lazy()` on an
- * already-running editor and corrupt its state.
+ * for the other variant throws instead of loading a second time, which would
+ * otherwise re-run `init()`/`lazy()` on an already-running editor and corrupt
+ * its state.
  */
 function createInitSingleton<T>(
 	run: (mod: typeof import('modern-monaco'), merged: InitOptions) => T | Promise<T>,
@@ -143,28 +254,14 @@ function createInitSingleton<T>(
 	/** Whether `options` asks for anything beyond what init already registered. */
 	function hasLateAdditions(options: InitOptions): boolean {
 		if (!applied) return true;
-		for (const theme of options.themes ?? []) {
-			const key = stringKey(theme);
-			if (key === null || !applied.themes.has(key)) return true;
-		}
-		for (const lang of options.langs ?? []) {
-			const key = stringKey(lang);
-			if (key === null || !applied.langs.has(key)) return true;
-		}
-		if (options.defaultTheme !== undefined) {
-			const key = stringKey(options.defaultTheme);
-			if (key === null || !applied.themes.has(key)) return true;
-		}
-		if (options.cdn !== undefined && options.cdn !== applied.options.cdn) return true;
-		if (
-			!handlesLateWorkspace &&
-			options.workspace !== undefined &&
-			options.workspace !== applied.options.workspace
-		) {
-			return true;
-		}
-		if (options.lsp !== undefined && options.lsp !== applied.options.lsp) return true;
-		return false;
+		const { themes, langs } = applied;
+		const { themes: lateThemes, langs: lateLangs, defaultTheme, workspace, ...rest } = options;
+		if (lateThemes?.some((theme) => !themes.has(inputKey(theme)))) return true;
+		if (lateLangs?.some((lang) => !langs.has(inputKey(lang)))) return true;
+		if (defaultTheme !== undefined && !themes.has(inputKey(defaultTheme))) return true;
+		const others: InitOptions = handlesLateWorkspace ? rest : { ...rest, workspace };
+		const initial: Record<string, unknown> = { ...applied.options };
+		return Object.entries(definedEntries(others)).some(([key, value]) => value !== initial[key]);
 	}
 
 	return (variant: MonacoModuleVariant, options?: InitOptions): Promise<T> => {
@@ -203,31 +300,47 @@ function createInitSingleton<T>(
 				const merged = mergeInitOptions(baseOptions ? [...pending, baseOptions] : pending);
 				pending = [];
 
-				const themeKeys = (merged.themes ?? []).map(stringKey).filter((key) => key !== null);
-				const defaultThemeKey = stringKey(merged.defaultTheme);
-				if (defaultThemeKey !== null) themeKeys.push(defaultThemeKey);
 				applied = {
-					themes: new Set([...variant.bundledThemes, ...themeKeys]),
-					langs: new Set((merged.langs ?? []).map(stringKey).filter((key) => key !== null)),
+					themes: new Set([
+						...variant.bundledThemes,
+						...(merged.themes ?? []).map(inputKey),
+						inputKey(merged.defaultTheme)
+					]),
+					langs: new Set((merged.langs ?? []).map(inputKey)),
 					options: merged
 				};
+
+				const result = await run(mod, merged);
 				// init() wires its workspace itself — don't re-attach it later
 				if (merged.workspace) attachedWorkspaces.add(merged.workspace);
-
-				return run(mod, merged);
-			})();
+				return result;
+			})().catch((error) => {
+				// don't cache the failure: the next mount retries instead of every editor
+				// on the page staying broken until a full reload
+				promise = null;
+				committedVariant = null;
+				applied = null;
+				throw error;
+			});
 		}
 		return promise;
 	};
 }
 
-const runInit = createInitSingleton<Monaco>((mod, merged) => mod.init(merged), {
-	// a workspace arriving after init is attached via attachWorkspace()
-	handlesLateWorkspace: true,
-	// only init mode injects the base theme pair (and only for whichever
-	// variant wins) — lazy mode loads themes per element, none injected there
-	applyVariantBaseOptions: true
-});
+const runInit = createInitSingleton<Monaco>(
+	async (mod, merged) => {
+		const monaco = await mod.init(merged);
+		if (merged.workspace) reloadRecreatedFiles(merged.workspace, monaco);
+		return monaco;
+	},
+	{
+		// a workspace arriving after init is attached via attachWorkspace()
+		handlesLateWorkspace: true,
+		// only init mode injects the base theme pair (and only for whichever
+		// variant wins) — lazy mode loads themes per element, none injected there
+		applyVariantBaseOptions: true
+	}
+);
 
 const runLazy = createInitSingleton<void>((mod, merged) => {
 	mod.lazy(merged);
@@ -278,8 +391,8 @@ export const ensureLazyEditor = (options?: InitOptions): Promise<void> =>
  * engine and theme/syntax registries — they are not isolated from each
  * other. Don't call this together with {@link preloadMonaco} (or
  * {@link ensureLazyEditor}/{@link ensureLazyEditorCore}) on the same
- * page/SPA session: whichever loads first wins, and the other call is
- * ignored with a console warning rather than corrupting the running editor.
+ * page/SPA session: whichever loads first wins, and the other call
+ * throws rather than corrupting the running editor.
  */
 export const preloadMonacoCore = (options?: InitOptions): Promise<Monaco> =>
 	runInit(CORE_VARIANT, options);

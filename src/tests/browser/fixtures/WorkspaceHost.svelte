@@ -1,16 +1,18 @@
 <script lang="ts">
 	import type { Workspace } from 'modern-monaco';
 	import MonacoEditor from '../../../lib/MonacoEditor.svelte';
-	import type { MonacoCodeEditor } from '../../../lib/types.js';
+	import type { EditorOptions, MonacoCodeEditor } from '../../../lib/types.js';
 
 	let {
 		workspace,
 		initialFile = undefined,
-		followHistory = false
+		followHistory = false,
+		options = {}
 	}: {
 		workspace: Workspace;
 		initialFile?: string;
 		followHistory?: boolean;
+		options?: EditorOptions;
 	} = $props();
 
 	// intentional one-time snapshot of the initial prop
@@ -33,7 +35,15 @@
 	}
 </script>
 
-<MonacoEditor bind:value bind:editor bind:file {workspace} {followHistory} class="host-editor" />
+<MonacoEditor
+	bind:value
+	bind:editor
+	bind:file
+	{workspace}
+	{followHistory}
+	{options}
+	class="host-editor"
+/>
 
 <style>
 	:global(.host-editor) {
