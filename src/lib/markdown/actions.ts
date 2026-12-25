@@ -67,19 +67,6 @@ export function wrapSelection(editor: MonacoCodeEditor, before: string, after: s
 			const startPos = selection.getStartPosition();
 			const endPos = selection.getEndPosition();
 
-			const beforeRange = {
-				startLineNumber: startPos.lineNumber,
-				startColumn: Math.max(1, startPos.column - before.length),
-				endLineNumber: startPos.lineNumber,
-				endColumn: startPos.column
-			};
-			const afterRange = {
-				startLineNumber: endPos.lineNumber,
-				startColumn: endPos.column,
-				endLineNumber: endPos.lineNumber,
-				endColumn: endPos.column + after.length
-			};
-
 			const textBefore = model.getLineContent(startPos.lineNumber).slice(0, startPos.column - 1);
 			const textAfter = model.getLineContent(endPos.lineNumber).slice(endPos.column - 1);
 
@@ -92,31 +79,23 @@ export function wrapSelection(editor: MonacoCodeEditor, before: string, after: s
 				editor.executeEdits('markdown-helper', [
 					{
 						range: {
-							startLineNumber: beforeRange.startLineNumber,
-							startColumn: beforeRange.startColumn,
-							endLineNumber: afterRange.endLineNumber,
-							endColumn: afterRange.endColumn
+							startLineNumber: startPos.lineNumber,
+							startColumn: startPos.column - before.length,
+							endLineNumber: endPos.lineNumber,
+							endColumn: endPos.column + after.length
 						},
 						text: selectedText,
 						forceMoveMarkers: true
 					}
 				]);
-				selectText(
-					editor,
-					{ lineNumber: beforeRange.startLineNumber, column: beforeRange.startColumn },
-					selectedText.length
-				);
+				selectText(editor, startPos.delta(0, -before.length), selectedText.length);
 			} else {
 				// Wrap the selection
 				editor.executeEdits('markdown-helper', [
 					{ range: selection, text: before + selectedText + after, forceMoveMarkers: true }
 				]);
 				// Select just the text between the markers
-				selectText(
-					editor,
-					{ lineNumber: startPos.lineNumber, column: startPos.column + before.length },
-					selectedText.length
-				);
+				selectText(editor, startPos, selectedText.length, before.length);
 			}
 		}
 	} else {

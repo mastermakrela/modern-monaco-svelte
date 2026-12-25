@@ -7,14 +7,12 @@
 		initial = '',
 		options = {},
 		inlineDecorations = true,
-		workspace = undefined,
-		file = undefined
+		workspace = undefined
 	}: {
 		initial?: string;
 		options?: EditorOptions;
 		inlineDecorations?: boolean;
 		workspace?: Workspace;
-		file?: string;
 	} = $props();
 
 	// intentional one-time snapshot of the initial prop
@@ -39,7 +37,6 @@
 	{options}
 	{inlineDecorations}
 	{workspace}
-	{file}
 	class="host-editor"
 />
 

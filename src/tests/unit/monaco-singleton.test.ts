@@ -130,15 +130,6 @@ describe('preloadMonaco', () => {
 
 		expect(warn).not.toHaveBeenCalled();
 	});
-});
-
-describe('late init options', () => {
-	beforeEach(() => vi.stubGlobal('window', {}));
-
-	afterEach(() => {
-		vi.unstubAllGlobals();
-		vi.restoreAllMocks();
-	});
 
 	it('stays silent when the same custom theme and grammar objects are passed again', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

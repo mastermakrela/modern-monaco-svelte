@@ -27,7 +27,6 @@ export default defineConfig({
 		// into demo/node_modules/modern-monaco-svelte, recursing until the path
 		// blows past PATH_MAX. Aliasing avoids node_modules entirely; the
 		// matching `paths` entry in tsconfig.json covers svelte-check.
-		// (SvelteKit 3 deprecated its own `alias` option in favour of this.)
 		alias: { 'modern-monaco-svelte': fileURLToPath(new URL('../src/lib', import.meta.url)) }
 	}
 });

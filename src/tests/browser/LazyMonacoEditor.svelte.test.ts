@@ -45,6 +45,13 @@ describe('LazyMonacoEditor', () => {
 		});
 	});
 
+	it('shows the value without a language or filename', async () => {
+		await render(LazyMonacoEditor, { value: 'plain-content' });
+
+		await waitForLiveEditor();
+		await vi.waitFor(() => expect(editorText()).toContain('plain-content'));
+	});
+
 	it('hydrates server-rendered HTML with a zero-flash prerender', async () => {
 		const html = await commands.renderMarkdownEditor('# prerendered content', {
 			userAgent: navigator.userAgent

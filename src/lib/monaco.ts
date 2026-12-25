@@ -78,15 +78,11 @@ export function editorInitOptions({
 	init: InitOptions | undefined;
 	workspace: Workspace | undefined;
 }): InitOptions {
-	const options: InitOptions = { ...init };
-	const allThemes = [
-		...(theme ? [theme] : [themeLight, themeDark]),
-		...themes,
-		...(init?.themes ?? [])
-	];
-	if (allThemes.length > 0) options.themes = allThemes;
-	if (workspace) options.workspace = workspace;
-	return options;
+	return {
+		...init,
+		themes: [...(theme ? [theme] : [themeLight, themeDark]), ...themes, ...(init?.themes ?? [])],
+		...(workspace ? { workspace } : {})
+	};
 }
 
 /**

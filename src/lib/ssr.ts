@@ -71,11 +71,10 @@ export function resolveServerColorScheme(request: Request): 'light' | 'dark' | u
  * });
  * ```
  */
-export function renderEditor(input: RenderInput, options: RenderOptions = {}): Promise<string> {
-	return render(input, options);
-}
-
-async function render(input: RenderInput, options: RenderOptions): Promise<string> {
+export async function renderEditor(
+	input: RenderInput,
+	options: RenderOptions = {}
+): Promise<string> {
 	// modern-monaco rejects a missing user agent, and not every client sends one
 	const html = await renderToWebComponent(input, {
 		...options,
@@ -95,7 +94,7 @@ export function renderMarkdownEditor(
 	input: RenderInput,
 	options: RenderOptions = {}
 ): Promise<string> {
-	return render(input, {
+	return renderEditor(input, {
 		language: 'markdown',
 		...markdownEditorDefaults,
 		...options
